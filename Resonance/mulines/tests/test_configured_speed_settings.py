@@ -175,18 +175,23 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
             processor = ConfiguredSpeedProcessor(settings, Path(directory) / "missing.json")
             processor.prepare(rate, samples.shape[1])
             processor.publisher = publisher
-            activity = np.concatenate([
+            pulses = np.concatenate([
                 processor.process(samples[start:start + 50], timestamps[start:start + 50])
                 for start in range(0, count, 50)
             ])
         self.assertEqual([event.arm for event in publisher.events], ["left", "right"])
         self.assertTrue(all(0 <= event.strength <= 1 for event in publisher.events))
         self.assertTrue(all(event.timestamp_ns >= 4_000_000_000 for event in publisher.events))
-        self.assertEqual(activity.shape, (count, 2))
-        self.assertTrue(np.isfinite(activity).all())
-        self.assertTrue(np.all((activity >= 0) & (activity <= 1)))
-        # SPEED сохраняет непрерывные индексы активности, события передаются отдельно.
-        self.assertGreater(np.count_nonzero(activity), 2)
+        self.assertEqual(pulses.shape, (count, 2))
+        self.assertTrue(np.isfinite(pulses).all())
+        self.assertTrue(np.all((pulses >= 0) & (pulses <= 1)))
+        # На графике ровно те же два события, что в Bridge: без фоновой активности.
+        expected = np.zeros((count, 2))
+        for event in publisher.events:
+            row = np.searchsorted(timestamps, event.timestamp_ns)
+            expected[row, ("left", "right").index(event.arm)] = event.strength
+        np.testing.assert_array_equal(pulses, expected)
+        self.assertEqual(np.count_nonzero(pulses), 2)
 
     def test_baseline_preserves_calibrated_thresholds_and_mains_settings(self):
         report = json.loads((ROOT / "Resonance" / "calib" / "emg_baseline.json").read_text(encoding="utf-8"))
@@ -228,9 +233,10 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         self.assertEqual(emitted, [])
 
     def test_volts_millivolts_and_microvolts_are_equivalent(self):
-        times = np.arange(1000) / 500
-        volts = np.random.default_rng(9).normal(0, .1e-6, (len(times), 2))
-        volts += (1e-6 * np.sin(2 * np.pi * 90 * times))[:, None]
+        times = np.arange(2500) / 500
+        volts = np.random.default_rng(73).normal(0, .15e-6, (len(times), 2))
+        envelope = .6e-6 + 3e-6 * ((times >= 3) & (times < 3.35))
+        volts += (envelope * np.sin(2 * np.pi * 90 * times))[:, None]
         outputs = []
         with TemporaryDirectory() as directory:
             for unit, volts_per_unit in (("V", 1.0), ("mV", 1e-3), ("uV", 1e-6)):
@@ -239,6 +245,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
                 processor = ConfiguredSpeedProcessor(settings, Path(directory) / "missing.json")
                 processor.prepare(500, 2)
                 outputs.append(processor.process(volts / volts_per_unit, np.rint(times * 1e9).astype(np.int64)))
+        self.assertEqual(np.count_nonzero(outputs[0]), 2)
         for output in outputs[1:]:
             np.testing.assert_allclose(output, outputs[0], rtol=1e-11, atol=1e-13)
 

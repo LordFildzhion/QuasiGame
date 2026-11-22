@@ -391,7 +391,7 @@ class ConfiguredSpeedProcessor:
         envelope[~np.isfinite(selected).all(axis=1)] = np.nan
         if self.detector is None:
             raise RuntimeError("Contraction detector was not prepared")
-        events, _ = self.detector.process(
+        events, pulses = self.detector.process(
             envelope,
             timestamps_ns=timestamps_ns,
             valid_mask=None,
@@ -425,19 +425,16 @@ class ConfiguredSpeedProcessor:
                 if not self._bridge_error_reported:
                     print(f"QuasiGame Bridge error: {exc!r}", flush=True)
                     self._bridge_error_reported = True
-        # В текущей версии SPEED показывает непрерывные индексы активности.
-        # Отдельные события сокращений отправляются в Bridge выше.
-        return np.column_stack((
-            frame.left_activity_index,
-            frame.right_activity_index
-        ))
+        # На графике одно завершённое сокращение даёт один пик; между событиями ноль.
+        # Те же события отправляются в Bridge выше.
+        return pulses
 
 
 def build_configured_speed(settings_path: str | Path, baseline_path: str | Path) -> None:
-    """Регистрирует два выхода SPEED с относительной активностью слева и справа.
+    """Регистрирует два выхода SPEED с пиками событий сокращений слева и справа.
 
-    Сохранены исторические имена выходов left/right_contraction_event.
-    Отдельные события сокращения передаются через Bridge в GameAPI.
+    Высота пика — нормированная интенсивность завершённого сокращения (0–1).
+    Те же события передаются через Bridge в GameAPI.
     """
     import resonance
     import resonance.db as db
