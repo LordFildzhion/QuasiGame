@@ -34,7 +34,7 @@ class Renderer:
             sprite = obj.components.get(Sprite.name)
             if sprite is None:
                 continue
-            rotated = pygame.transform.rotate(sprite.image, obj.rotation)
+            rotated = sprite.image if obj.rotation % 360 == 0 else pygame.transform.rotate(sprite.image, obj.rotation)
             rect = rotated.get_rect(center=(obj.position[0] * size, obj.position[1] * size))
             self.buffer.blit(rotated, rect)
         pygame.transform.scale(self.buffer, self.screen.get_size(), self.screen)

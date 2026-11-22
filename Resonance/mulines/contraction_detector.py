@@ -93,6 +93,10 @@ class ContractionEventDetector:
         self.settings = settings or ContractionDetectorSettings()
         self.settings.validate(self.sampling_rate_hz)
         self.enabled = tuple(bool(x) for x in enabled)
+        if len(self.enabled) != 2:
+            raise ValueError("enabled must contain exactly two channel flags")
+        # Как и фронтенд, считаем разрывом интервал более 2.5 периодов отсчёта.
+        self._gap_limit_ns = 2.5e9 / self.sampling_rate_hz
         self._calibration_samples = max(1, int(round(self.sampling_rate_hz * self.settings.calibration_seconds)))
         self._min_samples = max(1, int(math.ceil(self.sampling_rate_hz * self.settings.min_contraction_ms / 1000.0)))
         self._release_samples = max(1, int(math.ceil(self.sampling_rate_hz * self.settings.release_ms / 1000.0)))
@@ -102,6 +106,7 @@ class ContractionEventDetector:
 
     def reset(self) -> None:
         self._states = [_ChannelState(calibration=[]), _ChannelState(calibration=[])]
+        self._last_timestamp_ns: int | None = None
 
     @property
     def ready(self) -> tuple[bool, bool]:
@@ -155,7 +160,7 @@ class ContractionEventDetector:
         if valid_mask is None:
             valid = np.isfinite(values)
         else:
-            valid = np.asarray(valid_mask, dtype=bool)
+            valid = np.array(valid_mask, dtype=bool, copy=True)
             if valid.shape != values.shape:
                 raise ValueError("valid_mask must have shape [samples,2]")
             valid &= np.isfinite(values)
@@ -165,15 +170,24 @@ class ContractionEventDetector:
 
         for row in range(count):
             stamp = int(times[row]) if times is not None else None
+            if stamp is not None and self._last_timestamp_ns is not None:
+                delta = stamp - self._last_timestamp_ns
+                if delta <= 0 or delta > self._gap_limit_ns:
+                    # После переподключения заново оцениваем покой, не склеивая сокращение.
+                    self.reset()
+            self._last_timestamp_ns = stamp
             for channel, arm in enumerate(self.ARMS):
                 if not self.enabled[channel]:
                     continue
                 state = self._states[channel]
                 value = float(values[row, channel])
                 if not math.isfinite(value) or value < 0:
+                    if not state.ready:
+                        state.calibration.clear()
                     state.candidate_samples = 0
                     state.in_event = False
                     state.release_samples = 0
+                    state.peak = 0.0
                     continue
 
                 if not state.ready:

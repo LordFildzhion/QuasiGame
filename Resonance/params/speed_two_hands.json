@@ -1,7 +1,7 @@
 [
   {
     "attributes": null,
-    "description": "Exactly two pulse outputs: left_contraction_event, right_contraction_event. One contraction = one pulse. Loads params/speed_configurator.txt.",
+    "description": "Two activity-index outputs with historical contraction_event names. Discrete contraction events are sent through Bridge/UDP. Loads params/speed_configurator.json.",
     "enabled": true,
     "group": "default",
     "index": 201,

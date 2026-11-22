@@ -1,0 +1,95 @@
+{
+  "date": "2026-11-21",
+  "timezone": "Asia/Novosibirsk",
+  "git": {
+    "head": "6ef4527ecc38429277eff629fc3e820ac314f2a4",
+    "before_ref": "refs/audit/20261121-17ywu_t8/before",
+    "before_commit": "17994e2cc1965d901fb6acc7633bf5af83ade89b",
+    "fixes_ref": "refs/audit/20261121-17ywu_t8/fixes",
+    "fixes_commit": "7362a43b878c22cf46ecccb3ff63f6ab7e43ddbf",
+    "optimized_ref": "refs/audit/20261121-17ywu_t8/optimized",
+    "optimized_commit": "d030f92e9d48ed75f2f5cbf1eea64c83db339e2e",
+    "validated_ref": "refs/audit/20261121-17ywu_t8/validated",
+    "validated_commit": "97a9ba8c8af462b6c7583e435fa538647e91f2d4",
+    "result_ref": "refs/audit/20261121-17ywu_t8/result"
+  },
+  "scope": {
+    "baseline_tracked_files": 3474,
+    "owned_python_files": 48,
+    "code_validation_phase": {
+      "files_changed": 27,
+      "lines_added": 1117,
+      "lines_removed": 101
+    },
+    "removed_tracked_garbage_files": 1,
+    "removed_garbage_bytes": 27794,
+    "removed_garbage_lines": 570,
+    "removed_direct_dependency_declarations": [
+      "mat73",
+      "resonance (PyPI declaration only; bundled API retained)"
+    ],
+    "external_deletion_preserved": [
+      "Resonance/params/example_EEG80.txt"
+    ],
+    "json_valid": 38,
+    "removed_local_pyc_files": 47,
+    "optimizations": 5,
+    "json_retained_invalid_examples": [
+      "Resonance/params/zz_broken.json"
+    ]
+  },
+  "tests": {
+    "initial": 13,
+    "linux_final": 53,
+    "windows_portable": 45,
+    "skipped_in_full_run": 0,
+    "windows_exclusions": "8 Pygame/UI tests require the separate Windows game environment"
+  },
+  "benchmark": {
+    "reference_ref": "refs/audit/20261121-17ywu_t8/before",
+    "frontend_5000_samples_ms": {
+      "before": 12.884763000329258,
+      "after": 3.2670920008968096,
+      "speedup": 3.9438017040207067,
+      "max_abs_error": 0.0
+    },
+    "foreign_callback_500x67_ms": {
+      "before": 3.9562140009365976,
+      "after": 0.009783001587493345,
+      "speedup": 404.39674526826695,
+      "exact_values": true
+    }
+  },
+  "recording": {
+    "samples": 169560,
+    "channels": 67,
+    "sampling_rate_hz": 500,
+    "duration_seconds": 339.117985676,
+    "max_abs_output_error": 0.0,
+    "events_before": 944,
+    "events_after": 944,
+    "events_exact": true,
+    "current_selected_channels": [
+      0,
+      2
+    ],
+    "saved_selected_labels": [
+      null,
+      "Fp2"
+    ],
+    "physiological_accuracy_validated": false
+  },
+  "build": {
+    "wheel": "mulines-0.1.0-py3-none-any.whl",
+    "success": true,
+    "native_cpp_source_available": false,
+    "speed_help_wine_exit_code": 0
+  },
+  "limitations": [
+    "Live LSL discovery, clock correction, reconnection, and physical sensors were not tested",
+    "Current detector does not gate events with the diagnostic quality mask",
+    "Source unit and trained EEG montage metadata are insufficient to prove physiological compatibility",
+    "Game reeling distance depends on frame deltaTime",
+    "Windows installer and Pygame game environment were not installed during audit"
+  ]
+}

@@ -9,12 +9,7 @@ produce MVC-normalized force estimates.
 Offline:
   python adaptive_normalizer.py analyze recording.h5 emg_analysis/baseline_report.json
 
-Resonance SPEED:
-  import os, sys
-  root = os.environ["RESONANCE_DIR"]
-  sys.path.insert(0, os.path.join(root, "mulines"))
-  from adaptive_normalizer import build_speed_pipeline
-  build_speed_pipeline(os.path.join(root, "calib", "emg_baseline.json"))
+The live SPEED pipeline is registered by configured_speed.build_configured_speed.
 """
 from __future__ import annotations
 
@@ -54,6 +49,8 @@ class RollingNormalizerConfig:
     minimum_control_quality: float = 0.50
 
     def validate(self, sampling_rate_hz: float) -> None:
+        if not all(math.isfinite(value) for value in asdict(self).values()):
+            raise ValueError("Параметры нормализации должны быть конечными числами")
         if not math.isfinite(sampling_rate_hz) or sampling_rate_hz <= 0:
             raise ValueError("sampling_rate_hz должен быть положительным")
         if self.window_seconds <= 0 or self.minimum_active_seconds <= 0:
@@ -653,88 +650,6 @@ def _write_activity_plot(
     fig.tight_layout()
     fig.savefig(path, dpi=160)
     plt.close(fig)
-
-
-def build_speed_pipeline(
-    baseline_report_path: str | Path,
-    *,
-    window_seconds: float = 10.0,
-) -> None:
-    """Declare six live outputs in Resonance SPEED using the Python engine."""
-    import resonance
-    import resonance.db as db
-    import resonance.si as si
-    from resonance.internal import Processor
-
-    report = load_baseline_report(baseline_report_path)
-    config = RollingNormalizerConfig(window_seconds=window_seconds)
-    config.validate(float(report["sampling_rate_hz"]))
-    processor_template = AdaptiveEMGInterpreter.from_baseline_report(
-        baseline_report_path,
-        normalizer_config=config,
-    )
-
-    class _RollingEMGResonanceTransform(Processor):
-        def __init__(self) -> None:
-            self._processor: AdaptiveEMGInterpreter | None = None
-            self._output_si: list[Any] = []
-
-        def prepare(self, channels: db.Channels):
-            if not isinstance(channels, db.Channels):
-                raise TypeError("Rolling EMG ожидает поток Channels")
-            sampling_rate = float(channels.SI.samplingRate)
-            if not math.isclose(
-                sampling_rate,
-                processor_template.sampling_rate_hz,
-                rel_tol=0.0,
-                abs_tol=0.01,
-            ):
-                raise ValueError(
-                    f"Частота входа {sampling_rate:g} Гц не совпадает с baseline "
-                    f"{processor_template.sampling_rate_hz:g} Гц"
-                )
-            if channels.SI.channels <= max(processor_template.indices):
-                raise ValueError(
-                    f"Во входном потоке {channels.SI.channels} каналов; нужны "
-                    f"{processor_template.indices[0]}/{processor_template.indices[1]}"
-                )
-            self._processor = AdaptiveEMGInterpreter.from_baseline_report(
-                baseline_report_path,
-                normalizer_config=config,
-            )
-            self._output_si = [si.Channels(channels=1, samplingRate=sampling_rate) for _ in range(6)]
-            return tuple(self._output_si)
-
-        def online(self, channels: db.Channels):
-            if self._processor is None or len(self._output_si) != 6:
-                raise RuntimeError("Rolling EMG не был подготовлен")
-            frame = self._processor.process_block(np.asarray(channels), channels.TS)
-            arrays = (
-                frame.left_activity_index,
-                frame.right_activity_index,
-                frame.left_signal_quality,
-                frame.right_signal_quality,
-                frame.left_control_valid.astype(np.float64),
-                frame.right_control_valid.astype(np.float64),
-            )
-            return tuple(
-                db.Channels(output_si, channels.TS, values.reshape(-1, 1))
-                for output_si, values in zip(self._output_si, arrays)
-            )
-
-    raw = resonance.input(0)
-    transform = _RollingEMGResonanceTransform()
-    outputs = transform.call(raw)
-    names = (
-        "left_activity_index",
-        "right_activity_index",
-        "left_signal_quality",
-        "right_signal_quality",
-        "left_control_valid",
-        "right_control_valid",
-    )
-    for output, name in zip(outputs, names):
-        resonance.createOutput(output, name)
 
 
 def main() -> int:

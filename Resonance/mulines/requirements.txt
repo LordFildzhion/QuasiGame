@@ -1,2 +1,6 @@
-mat73>=0.62
-resonance
+# The Resonance Python API is supplied by Resonance/python/Lib/site-packages.
+# Do not install an unrelated package named resonance from PyPI.
+numpy>=1.26,<3
+scipy>=1.11,<2
+h5py>=3.10,<4
+matplotlib>=3.8,<4

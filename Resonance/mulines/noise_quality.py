@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 from scipy import signal
+from scipy.integrate import trapezoid
 
 from emg_interpreter import FilterConfig, StreamingEMGFrontEnd
 
@@ -38,6 +39,8 @@ class MainsCancellerConfig:
     gap_reset_factor: float = 2.5
 
     def validate(self, sampling_rate_hz: float) -> None:
+        if not all(math.isfinite(value) for value in asdict(self).values()):
+            raise ValueError("Параметры подавления помехи должны быть конечными числами")
         nyquist = sampling_rate_hz / 2.0
         if not math.isfinite(sampling_rate_hz) or sampling_rate_hz <= 0:
             raise ValueError("sampling_rate_hz должен быть положительным")
@@ -256,6 +259,10 @@ class SignalQualityConfig:
     gap_reset_factor: float = 2.5
 
     def validate(self, sampling_rate_hz: float) -> None:
+        if not all(math.isfinite(value) for value in asdict(self).values()):
+            raise ValueError("Параметры контроля качества должны быть конечными числами")
+        if self.minimum_finite_fraction <= 0:
+            raise ValueError("minimum_finite_fraction должен быть больше нуля")
         nyquist = sampling_rate_hz / 2.0
         if not math.isfinite(sampling_rate_hz) or sampling_rate_hz <= 0:
             raise ValueError("sampling_rate_hz должен быть положительным")
@@ -407,8 +414,8 @@ class SignalQualityMonitor:
         mains = (frequencies >= self.config.mains_low_hz) & (frequencies <= self.config.mains_high_hz)
         if np.count_nonzero(band) < 2 or np.count_nonzero(mains) < 2:
             return 1.0
-        total = float(np.trapz(power[band], frequencies[band]))
-        line = float(np.trapz(power[mains], frequencies[mains]))
+        total = float(trapezoid(power[band], frequencies[band]))
+        line = float(trapezoid(power[mains], frequencies[mains]))
         return float(np.clip(line / max(total, np.finfo(float).tiny), 0.0, 1.0))
 
     def _evaluate_channel(

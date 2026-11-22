@@ -2,7 +2,6 @@ from pathlib import Path
 import pygame
 
 from ..Component import Component
-from ..GameObject import GameObject
 from ..Globals import Globals
 
 RESOURCES = Path(__file__).parent.parent.parent / "Resources"
@@ -29,7 +28,8 @@ class Sprite(Component):
         if self.width and self.height:
             w = max(1, int(self.width  * base))
             h = max(1, int(self.height * base))
-            self.image = pygame.transform.smoothscale(self.original, (w, h))
+            if self.image.get_size() != (w, h):
+                self.image = pygame.transform.smoothscale(self.original, (w, h))
         else:
             self.image = self.original
 

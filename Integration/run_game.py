@@ -29,22 +29,22 @@ def main() -> None:
     port = args.port
     arm = args.channel or config.input.selected_arm
     api = GameAPI()
-    loop, hud, _emg, _fish = create_game(api, config, arm=arm, keyboard=args.keyboard)
-
+    keyboard = bool(args.keyboard or config.input.keyboard)
     bridge = None
-    if not args.keyboard:
-        try:
-            bridge = UDPGameBridge(api, host=args.host, port=port)
-            bridge.start()
-        except OSError as exc:
-            raise RuntimeError(
-                f"Не удалось открыть UDP {args.host}:{port}. Возможно, игра уже запущена: {exc}"
-            ) from exc
-        print(f"QuasiGame ready: Bridge UDP {args.host}:{port}, selected arm={arm}", flush=True)
-    else:
-        print("QuasiGame keyboard test: press Space once per contraction; hold does not repeat", flush=True)
-
     try:
+        if not keyboard:
+            try:
+                bridge = UDPGameBridge(api, host=args.host, port=port)
+                bridge.start()
+            except OSError as exc:
+                raise RuntimeError(
+                    f"Не удалось открыть UDP {args.host}:{port}. Возможно, игра уже запущена: {exc}"
+                ) from exc
+            print(f"QuasiGame ready: Bridge UDP {args.host}:{port}, selected arm={arm}", flush=True)
+        else:
+            print("QuasiGame keyboard test: press Space once per contraction; hold does not repeat", flush=True)
+        # Bind before creating the window; close the bridge even if scene creation fails.
+        loop, hud, _emg, _fish = create_game(api, config, arm=arm, keyboard=keyboard)
         loop.run(hud)
     finally:
         if bridge is not None:

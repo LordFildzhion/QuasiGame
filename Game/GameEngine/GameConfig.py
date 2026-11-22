@@ -23,7 +23,8 @@ class FishSettings:
     catch_y: float = 0.30
 
     def __post_init__(self):
-        for name in ("start_speed", "reel_speed_multiplier", "slip_speed_multiplier"):
+        for name in ("start_speed", "speed_multiplier", "max_speed", "reel_speed_multiplier",
+                     "slip_speed_multiplier", "slip_strength_threshold_multiplier"):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"fish.{name} must be finite and positive")
@@ -35,6 +36,8 @@ class FishSettings:
             raise ValueError("fish.reel_impulse_seconds must be positive")
         if not math.isfinite(self.start_slip_strength_threshold) or not 0 <= self.start_slip_strength_threshold <= 1:
             raise ValueError("fish.start_slip_strength_threshold must be in [0, 1]")
+        if not math.isfinite(self.min_slip_strength_threshold) or not 0 <= self.min_slip_strength_threshold <= 1:
+            raise ValueError("fish.min_slip_strength_threshold must be in [0, 1]")
         if not math.isfinite(self.catch_y) or not 0 <= self.catch_y <= 1:
             raise ValueError("fish.catch_y must be in [0, 1]")
 

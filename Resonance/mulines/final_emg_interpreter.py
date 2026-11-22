@@ -7,12 +7,7 @@ normalizer. Its output is a relative activity index, not MVC-normalized force.
 Offline:
   python final_emg_interpreter.py analyze recording.h5 calib/emg_baseline.json
 
-Resonance SPEED Code field:
-  import os, sys
-  root = os.environ["RESONANCE_DIR"]
-  sys.path.insert(0, os.path.join(root, "mulines"))
-  from final_emg_interpreter import build_speed_pipeline
-  build_speed_pipeline(os.path.join(root, "calib", "emg_baseline.json"))
+The live SPEED pipeline is registered by configured_speed.build_configured_speed.
 """
 from __future__ import annotations
 
@@ -32,7 +27,7 @@ from adaptive_normalizer import (
     RollingNormalizerConfig,
     load_baseline_report,
 )
-from emg_interpreter import FilterConfig, load_hdf5_recording
+from emg_interpreter import load_hdf5_recording
 from noise_quality import MainsCancellerConfig, NoiseSuppressor, SignalQualityConfig, SignalQualityMonitor
 
 
@@ -62,9 +57,6 @@ class FinalEMGInterpreter:
             quality_config or SignalQualityConfig(),
         )
         self.last_quality_metrics = self.quality_monitor.metrics
-        self.minimum_quality = (
-            self.quality_monitor.config.minimum_quality
-        )
 
     @classmethod
     def from_baseline_report(
@@ -375,92 +367,6 @@ def _write_plot(
     fig.tight_layout()
     fig.savefig(destination, dpi=160)
     plt.close(fig)
-
-
-def build_speed_pipeline(
-    baseline_report_path: str | Path,
-    *,
-    window_seconds: float = 10.0,
-) -> None:
-    """Register ten runtime outputs in the installed Resonance SPEED engine."""
-    import resonance
-    import resonance.db as db
-    import resonance.si as si
-    from resonance.internal import Processor
-
-    report = load_baseline_report(baseline_report_path)
-    rolling_config = RollingNormalizerConfig(window_seconds=window_seconds)
-    rolling_config.validate(float(report["sampling_rate_hz"]))
-    template = FinalEMGInterpreter.from_baseline_report(
-        baseline_report_path,
-        normalizer_config=rolling_config,
-    )
-
-    class _FinalEMGTransform(Processor):
-        def __init__(self) -> None:
-            self._processor: FinalEMGInterpreter | None = None
-            self._output_si: list[Any] = []
-
-        def prepare(self, channels: db.Channels):
-            if not isinstance(channels, db.Channels):
-                raise TypeError("FinalEMGInterpreter ожидает поток Channels")
-            rate = float(channels.SI.samplingRate)
-            if not math.isclose(rate, template.sampling_rate_hz, rel_tol=0.0, abs_tol=0.01):
-                raise ValueError(
-                    f"Частота входа {rate:g} Гц не совпадает с baseline {template.sampling_rate_hz:g} Гц"
-                )
-            if channels.SI.channels <= max(template.adaptive.indices):
-                raise ValueError("Во входном потоке недостаточно каналов для left_p/right_p")
-            self._processor = FinalEMGInterpreter.from_baseline_report(
-                baseline_report_path,
-                normalizer_config=rolling_config,
-            )
-            self._output_si = [
-                si.Channels(channels=1, samplingRate=rate) for _ in range(10)
-            ]
-            return tuple(self._output_si)
-
-        def online(self, channels: db.Channels):
-            if self._processor is None or len(self._output_si) != 10:
-                raise RuntimeError("Final EMG pipeline не был подготовлен")
-            frame = self._processor.process_block(np.asarray(channels), channels.TS)
-            # QuasiGame UDP output: best effort; original ten SPEED outputs unchanged.
-            try:
-                from emg_game_bridge import publish_frame_to_game
-                publish_frame_to_game(frame)
-            except Exception as exc:
-                if not getattr(self, "_quasigame_error_logged", False):
-                    print("QuasiGame UDP bridge error:", repr(exc))
-                    self._quasigame_error_logged = True
-
-            outputs = (
-                frame.left_activity_index,
-                frame.right_activity_index,
-                frame.left_signal_quality,
-                frame.right_signal_quality,
-                frame.left_control_valid.astype(np.float64),
-                frame.right_control_valid.astype(np.float64),
-                frame.left_raw_mains_fraction,
-                frame.right_raw_mains_fraction,
-                frame.left_residual_mains_fraction,
-                frame.right_residual_mains_fraction,
-            )
-            return tuple(
-                db.Channels(output_si, channels.TS, values.reshape(-1, 1))
-                for output_si, values in zip(self._output_si, outputs)
-            )
-
-    transform = _FinalEMGTransform()
-    outputs = transform.call(resonance.input(0))
-    names = (
-        "left_activity_index", "right_activity_index",
-        "left_signal_quality", "right_signal_quality",
-        "left_control_valid", "right_control_valid",
-        "left_raw_mains_fraction", "right_raw_mains_fraction",
-        "left_residual_mains_fraction", "right_residual_mains_fraction",
-    )
-    for output, name in zip(outputs, names):
-        resonance.createOutput(output, name)
 
 
 def main() -> int:

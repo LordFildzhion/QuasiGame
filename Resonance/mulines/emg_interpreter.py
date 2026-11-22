@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Streaming two-channel sEMG interpreter for Resonance/SPEED.
+"""Stateful sEMG filtering/RMS and offline MVC calibration.
 
-Input: a Resonance Float64 Channels stream containing left_p and right_p.
-Output: two one-channel streams, left_strength and right_strength, in [0, 1].
-
-The processing state (IIR filters, RMS window and smoothing) is retained between
-blocks. Calibration is per arm and is loaded from a JSON file created by
-calibrate_emg.py.
+StreamingEMGFrontEnd retains IIR filter, RMS window and smoothing state between
+blocks. The calibrate command derives per-arm calibration from an HDF5 recording.
+The live SPEED pipeline is registered by configured_speed.build_configured_speed.
 """
 
 from __future__ import annotations
@@ -35,6 +32,12 @@ class FilterConfig:
     gap_reset_factor: float = 2.5
 
     def validate(self, sampling_rate: float) -> None:
+        if not math.isfinite(sampling_rate) or sampling_rate <= 0:
+            raise ValueError("Частота дискретизации должна быть конечной и положительной")
+        if not all(math.isfinite(value) for value in asdict(self).values() if value is not None):
+            raise ValueError("Параметры фильтра должны быть конечными числами")
+        if self.order != int(self.order):
+            raise ValueError("Порядок Butterworth должен быть целым числом")
         nyquist = sampling_rate / 2.0
         if not (0.0 < self.low_hz < self.high_hz < nyquist):
             raise ValueError(
@@ -81,6 +84,8 @@ class EMGCalibration:
             raise ValueError("Некорректная частота дискретизации в калибровке")
         if min(self.left_channel_index, self.right_channel_index) < 0:
             raise ValueError("Индексы каналов не могут быть отрицательными")
+        if self.left_channel_index == self.right_channel_index:
+            raise ValueError("Индексы каналов левой и правой руки должны отличаться")
         for side in ("left", "right"):
             baseline = getattr(self, f"{side}_baseline_rms")
             threshold = getattr(self, f"{side}_threshold_rms")
@@ -99,19 +104,6 @@ class EMGCalibration:
         value["filter"] = asdict(self.filter)
         return value
 
-    @classmethod
-    def from_dict(cls, value: dict[str, Any]) -> "EMGCalibration":
-        payload = dict(value)
-        payload["filter"] = FilterConfig.from_dict(payload.get("filter"))
-        result = cls(**payload)
-        result.validate()
-        return result
-
-    @classmethod
-    def load(cls, path: str | Path) -> "EMGCalibration":
-        with Path(path).expanduser().open("r", encoding="utf-8") as file:
-            return cls.from_dict(json.load(file))
-
     def save(self, path: str | Path) -> None:
         self.validate()
         destination = Path(path).expanduser()
@@ -119,18 +111,6 @@ class EMGCalibration:
         with destination.open("w", encoding="utf-8") as file:
             json.dump(self.to_dict(), file, ensure_ascii=False, indent=2)
             file.write("\n")
-
-
-@dataclass
-class EMGFrame:
-    left_strength: np.ndarray
-    right_strength: np.ndarray
-    left_rms: np.ndarray
-    right_rms: np.ndarray
-
-    @property
-    def strengths(self) -> np.ndarray:
-        return np.column_stack((self.left_strength, self.right_strength))
 
 
 class StreamingEMGFrontEnd:
@@ -217,12 +197,16 @@ class StreamingEMGFrontEnd:
 
         rms = np.sqrt(np.maximum(mean_square, 0.0))
         smoothed = np.empty_like(rms)
-        previous = self._smoothed.copy()
-        for index, current in enumerate(rms):
-            alpha = np.where(current >= previous, self._attack_alpha, self._release_alpha)
-            previous = previous + alpha * (current - previous)
-            smoothed[index] = previous
-        self._smoothed = previous
+        # Два скалярных состояния сохраняют ту же каузальную рекурсию без
+        # выделения нескольких крошечных массивов на каждом отсчёте.
+        left, right = map(float, self._smoothed)
+        attack, release = self._attack_alpha, self._release_alpha
+        for index in range(len(rms)):
+            current_left, current_right = float(rms[index, 0]), float(rms[index, 1])
+            left += (attack if current_left >= left else release) * (current_left - left)
+            right += (attack if current_right >= right else release) * (current_right - right)
+            smoothed[index, 0], smoothed[index, 1] = left, right
+        self._smoothed[:] = left, right
         return smoothed
 
     def process(
@@ -275,127 +259,6 @@ class StreamingEMGFrontEnd:
         return output
 
 
-class EMGInterpreter:
-    """Turns a two-channel input matrix into calibrated left/right activity."""
-
-    def __init__(self, calibration: EMGCalibration):
-        calibration.validate()
-        self.calibration = calibration
-        self.front_end = StreamingEMGFrontEnd(
-            calibration.sampling_rate_hz,
-            calibration.filter,
-        )
-        self._indices = (calibration.left_channel_index, calibration.right_channel_index)
-        self._thresholds = np.asarray(
-            [calibration.left_threshold_rms, calibration.right_threshold_rms],
-            dtype=np.float64,
-        )
-        self._mvc = np.asarray(
-            [calibration.left_mvc_rms, calibration.right_mvc_rms],
-            dtype=np.float64,
-        )
-
-    def process_block(
-        self,
-        data: np.ndarray,
-        timestamps_ns: np.ndarray | None = None,
-    ) -> EMGFrame:
-        matrix = np.asarray(data, dtype=np.float64)
-        if matrix.ndim != 2:
-            raise ValueError(f"Ожидался двумерный входной блок, получено {matrix.shape}")
-        if matrix.shape[1] <= max(self._indices):
-            raise ValueError(
-                f"Во входном потоке {matrix.shape[1]} каналов, но требуются индексы "
-                f"{self._indices[0]} и {self._indices[1]}"
-            )
-
-        selected = matrix[:, self._indices]
-        rms = self.front_end.process(selected, timestamps_ns)
-        denominator = self._mvc - self._thresholds
-        strength = np.clip((rms - self._thresholds) / denominator, 0.0, 1.0)
-        strength[~np.isfinite(strength)] = 0.0
-
-        return EMGFrame(
-            left_strength=strength[:, 0],
-            right_strength=strength[:, 1],
-            left_rms=rms[:, 0],
-            right_rms=rms[:, 1],
-        )
-
-
-def build_speed_pipeline(calibration_path: str | Path) -> None:
-    """Declare two outputs in Resonance's SPEED Python engine.
-
-    Put this function call in SPEED's ``Code`` field. Import paths belong in
-    ``Load code``; the function is executed once while SPEED prepares its plan.
-    """
-    import resonance
-    import resonance.db as db
-    import resonance.si as si
-    from resonance.internal import Processor
-
-    calibration = EMGCalibration.load(calibration_path)
-
-    class _EMGResonanceTransform(Processor):
-        def __init__(self) -> None:
-            self._interpreter: EMGInterpreter | None = None
-            self._left_si = None
-            self._right_si = None
-
-        def prepare(self, channels: db.Channels):
-            if not isinstance(channels, db.Channels):
-                raise TypeError("EMGInterpreter ожидает поток Channels")
-            sampling_rate = float(channels.SI.samplingRate)
-            if not math.isclose(
-                sampling_rate,
-                calibration.sampling_rate_hz,
-                rel_tol=0.0,
-                abs_tol=0.01,
-            ):
-                raise ValueError(
-                    f"Частота входа {sampling_rate:g} Гц не совпадает с MVC-калибровкой "
-                    f"{calibration.sampling_rate_hz:g} Гц"
-                )
-            if channels.SI.channels <= max(
-                calibration.left_channel_index,
-                calibration.right_channel_index,
-            ):
-                raise ValueError(
-                    f"В потоке {channels.SI.channels} каналов; калибровка ожидает индексы "
-                    f"{calibration.left_channel_index}/{calibration.right_channel_index}"
-                )
-
-            self._interpreter = EMGInterpreter(calibration)
-            self._left_si = si.Channels(channels=1, samplingRate=sampling_rate)
-            self._right_si = si.Channels(channels=1, samplingRate=sampling_rate)
-            return self._left_si, self._right_si
-
-        def online(self, channels: db.Channels):
-            if self._interpreter is None or self._left_si is None or self._right_si is None:
-                raise RuntimeError("EMGInterpreter не был подготовлен")
-            frame = self._interpreter.process_block(
-                np.asarray(channels),
-                channels.TS,
-            )
-            left = db.Channels(
-                self._left_si,
-                channels.TS,
-                frame.left_strength.reshape(-1, 1),
-            )
-            right = db.Channels(
-                self._right_si,
-                channels.TS,
-                frame.right_strength.reshape(-1, 1),
-            )
-            return left, right
-
-    raw = resonance.input(0)
-    transform = _EMGResonanceTransform()
-    left_output, right_output = transform.call(raw)
-    resonance.createOutput(left_output, "left_strength")
-    resonance.createOutput(right_output, "right_strength")
-
-
 # --- HDF5 calibration reader -------------------------------------------------
 
 
@@ -433,7 +296,7 @@ def load_hdf5_recording(
 
         selected_name, group = candidates[0]
         data = np.asarray(group["data"], dtype=np.float64)
-        if data.ndim != 2:
+        if data.ndim != 2 or data.shape[0] == 0 or data.shape[1] == 0:
             raise ValueError(f"Поток {selected_name!r}: ожидалась матрица [samples, channels]")
 
         sampling_rate = None
@@ -446,7 +309,10 @@ def load_hdf5_recording(
         if "streamInfo" in group:
             info = group["streamInfo"]
             if "samplingRate" in info:
-                sampling_rate = float(np.asarray(info["samplingRate"])[0])
+                rate = np.asarray(info["samplingRate"]).reshape(-1)
+                if rate.size != 1:
+                    raise ValueError("streamInfo/samplingRate должен содержать одно значение")
+                sampling_rate = float(rate[0])
             if "temporary_as_json" in info:
                 raw_json = info["temporary_as_json"][0]
                 metadata = json.loads(_decode(raw_json))
@@ -455,7 +321,7 @@ def load_hdf5_recording(
                 if isinstance(names, list):
                     labels = [None if name is None else str(name) for name in names]
 
-        if sampling_rate is None or sampling_rate <= 0:
+        if sampling_rate is None or not math.isfinite(sampling_rate) or sampling_rate <= 0:
             raise ValueError(f"Поток {selected_name!r}: не найдена частота дискретизации")
         if labels and len(labels) != data.shape[1]:
             labels = []
@@ -464,6 +330,8 @@ def load_hdf5_recording(
             source_times = np.asarray(group["time_stamps"], dtype=np.float64).reshape(-1)
             if source_times.size != data.shape[0]:
                 raise ValueError("time_stamps не совпадает с количеством строк data")
+            if not np.isfinite(source_times).all():
+                raise ValueError("time_stamps содержит NaN/Inf")
             relative_times = source_times - source_times[0]
             timestamps_ns = np.rint(relative_times * 1_000_000_000.0).astype(np.int64)
         elif "blocks" in group:
@@ -490,6 +358,8 @@ def load_hdf5_recording(
                 np.arange(data.shape[0], dtype=np.float64) * 1_000_000_000.0 / sampling_rate
             ).astype(np.int64)
 
+    if np.any(np.diff(timestamps_ns) <= 0):
+        raise ValueError("Временные метки записи должны строго возрастать")
     if data.shape[0] < int(round(sampling_rate * 2.0)):
         raise ValueError("Запись слишком короткая для надёжной калибровки")
     return data, labels, sampling_rate, timestamps_ns, selected_name
@@ -513,6 +383,16 @@ def calibrate_from_recording(
 ) -> tuple[EMGCalibration, dict[str, float]]:
     config = filter_config or FilterConfig()
     config.validate(sampling_rate)
+    data = np.asarray(data, dtype=np.float64)
+    timestamps_ns = np.asarray(timestamps_ns).reshape(-1)
+    if data.ndim != 2 or data.shape[0] == 0 or len(timestamps_ns) != data.shape[0]:
+        raise ValueError("Калибровка требует матрицу отсчётов и по одной временной метке на строку")
+    if not np.isfinite(timestamps_ns).all() or np.any(np.diff(timestamps_ns) <= 0):
+        raise ValueError("Временные метки калибровки должны быть конечными и строго возрастать")
+    if not math.isfinite(edge_trim_ms) or edge_trim_ms < 0:
+        raise ValueError("edge_trim_ms должен быть конечным и неотрицательным")
+    if any(index < 0 or index != int(index) for index in (left_channel_index, right_channel_index)):
+        raise ValueError("Индексы каналов должны быть целыми и неотрицательными")
     if left_channel_index == right_channel_index:
         raise ValueError("Для левой и правой руки должны быть разные каналы")
     if max(left_channel_index, right_channel_index) >= data.shape[1]:
@@ -550,6 +430,7 @@ def calibrate_from_recording(
         raise ValueError("Интервалы MVC левой и правой руки пересекаются")
 
     selected = np.asarray(data[:, [left_channel_index, right_channel_index]], dtype=np.float64)
+    valid_samples = np.isfinite(selected).all(axis=1)
     front_end = StreamingEMGFrontEnd(sampling_rate, config)
     rms = front_end.process(selected, timestamps_ns)
     relative_seconds = timestamps_ns.astype(np.float64) / 1e9
@@ -562,8 +443,10 @@ def calibrate_from_recording(
         # to avoid filter/gesture onset transients influencing calibration.
         left = int(np.searchsorted(relative_seconds, start, side="left")) + trim_samples
         right = int(np.searchsorted(relative_seconds, end, side="right")) - trim_samples
-        values = rms[max(0, left):min(len(rms), right), column]
-        values = values[np.isfinite(values)]
+        left, right = max(0, left), min(len(rms), right)
+        values = rms[left:right, column]
+        # Пропуск не является нулевым уровнем покоя и не должен снижать порог.
+        values = values[valid_samples[left:right] & np.isfinite(values)]
         if values.size < int(0.5 * sampling_rate):
             raise ValueError(
                 f"После удаления краевых {edge_trim_ms:g} мс в интервале "

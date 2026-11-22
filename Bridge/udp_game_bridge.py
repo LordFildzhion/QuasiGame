@@ -17,6 +17,8 @@ class UDPGameBridge:
     def __init__(self, api: "GameAPI", host: str = DEFAULT_UDP_HOST, port: int = DEFAULT_UDP_PORT) -> None:
         self.api = api
         self.address = (str(host), int(port))
+        if not 0 <= self.address[1] <= 65535:
+            raise ValueError("UDP port must be in [0,65535] (0 selects a temporary local port)")
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.socket.settimeout(0.20)
         try:

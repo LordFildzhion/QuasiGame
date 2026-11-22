@@ -58,9 +58,11 @@ class HorizontalGauge(Widget):
 class DarkPanel(Widget):
     def __init__(self, rect):
         self.rect = rect
+        self._overlay = None
 
     def draw(self, surface: pygame.Surface) -> None:
         panel_rect = pygame.Rect(self.rect(surface))
-        overlay = pygame.Surface(panel_rect.size, pygame.SRCALPHA)
-        overlay.fill((14, 29, 42, 215))
-        surface.blit(overlay, panel_rect.topleft)
+        if self._overlay is None or self._overlay.get_size() != panel_rect.size:
+            self._overlay = pygame.Surface(panel_rect.size, pygame.SRCALPHA)
+            self._overlay.fill((14, 29, 42, 215))
+        surface.blit(self._overlay, panel_rect.topleft)

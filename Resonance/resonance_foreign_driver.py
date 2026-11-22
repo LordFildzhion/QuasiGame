@@ -13,11 +13,16 @@ class Driver:
                 # Keep the handle alive for the lifetime of the driver.  Discarding the object
                 # returned by add_dll_directory lets Python close the search directory again at
                 # an arbitrary garbage-collection point.
-                self._dll_directories.append(os.add_dll_directory(resonance_path))
-                qt_path = os.path.join(os.path.dirname(resonance_path), 'qt', 'bin')
-                if os.path.isdir(qt_path):
-                    self._dll_directories.append(os.add_dll_directory(qt_path))
-                library = os.path.join(resonance_path, 'ResonanceForeignDriver.dll')
+                # env.bat supplies a Windows path list, not one directory.
+                directories = [path for path in resonance_path.split(';') if path]
+                if not directories:
+                    raise ValueError('RESONANCE_PATH contains no directories')
+                qt_path = os.path.join(os.path.dirname(directories[0]), 'qt', 'bin')
+                if os.path.isdir(qt_path) and qt_path not in directories:
+                    directories.append(qt_path)
+                for path in directories:
+                    self._dll_directories.append(os.add_dll_directory(path))
+                library = os.path.join(directories[0], 'ResonanceForeignDriver.dll')
             else:
                 library = 'ResonanceForeignDriver.dll'
             self._lib = ctypes.CDLL(library)
@@ -123,12 +128,12 @@ class Driver:
                     arr.append(v)
             else:
                 import numpy as np
-                arr = np.zeros((samples, channels))
-                i = 0
-                for s in range(0, samples):
-                    for c in range(0, channels):
-                        arr[s,c] = data[i]
-                        i += 1
+                # The native buffer is valid only during this callback. Keep one
+                # owned copy, preserving row order without Python element loops.
+                if samples == 0 or channels == 0:
+                    arr = np.empty((samples, channels), dtype=np.float64)
+                else:
+                    arr = np.ctypeslib.as_array(data, shape=(samples * channels,)).reshape(samples, channels).copy()
             callback(arr, timestamp)
             
         cb = self._dataCallback(cb_wrapper)

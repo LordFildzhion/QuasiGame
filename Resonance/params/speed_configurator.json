@@ -1,0 +1,44 @@
+{
+  "source": {
+    "service": "Native_LSL",
+    "stream": "NVX136_Data",
+    "sampling_rate_hz": 500,
+    "input_units": "V"
+  },
+  "channels": {
+    "left_channel": 0,
+    "right_channel": 2,
+    "left_sensor_name": "left_p",
+    "right_sensor_name": "right_p"
+  },
+  "filter": {
+    "low_hz": 20,
+    "high_hz": 200,
+    "notch_hz": 50,
+    "notch_q": 30,
+    "order": 4,
+    "rms_window_ms": 20,
+    "attack_ms": 8,
+    "release_ms": 25
+  },
+  "normalization": {
+    "threshold_mode": "manual",
+    "rolling_window_seconds": 10
+  },
+  "bridge": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 8765
+  },
+  "event_detection": {
+    "calibration_seconds": 2.0,
+    "onset_sigma": 1.0,
+    "release_sigma": 0.5,
+    "min_contraction_ms": 20,
+    "release_ms": 28,
+    "refractory_ms": 65,
+    "full_scale_sigma": 14,
+    "baseline_tracking_seconds": 12,
+    "minimum_noise_floor": 1e-12
+  }
+}

@@ -131,7 +131,7 @@ function Ensure-ManagedPython312([string]$BootstrapPython) {
 }
 function Check-Packages {
     if (-not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) { return $false }
-    & $VenvPython -c 'import pygame, numpy, scipy, h5py, pyxdf, pylsl' 2>$null
+    & $VenvPython -c 'import pygame, numpy, scipy, h5py, matplotlib, pyxdf, pylsl' 2>$null
     return ($LASTEXITCODE -eq 0)
 }
 function Ensure-GameDependencies {
@@ -142,11 +142,13 @@ function Ensure-GameDependencies {
     $python = Ensure-ManagedPython312 $bootstrapPython
 
     $requirements = Join-Path $GameDir 'requirements.txt'
+    $analysisRequirements = Join-Path $ResonanceDir 'mulines\requirements.txt'
     Require-File $requirements
+    Require-File $analysisRequirements
     $extras = @('pyxdf>=1.17,<2','numpy>=1.26,<3','scipy>=1.11,<2','h5py>=3.10,<4','pylsl>=1.18,<2')
     for ($i = 1; $i -le 3; $i++) {
         Info "Installing Python packages: attempt $i/3 (180-second timeout)..."
-        & $python -m pip install --disable-pip-version-check --only-binary=:all: --timeout 180 --retries 10 -r $requirements @extras
+        & $python -m pip install --disable-pip-version-check --only-binary=:all: --timeout 180 --retries 10 -r $requirements -r $analysisRequirements @extras
         if ($LASTEXITCODE -eq 0) { break }
         if ($i -eq 3) { throw 'pip failed after 3 attempts. Check internet, proxy, or run Install.bat again.' }
         Start-Sleep -Seconds 5
@@ -166,12 +168,12 @@ try {
     foreach ($relative in @(
         'Resonance\env.bat', 'Resonance\bin\SPEED.exe',
         'Resonance\params\speed_two_hands.json',
-        'Resonance\params\speed_configurator.txt',
+        'Resonance\params\speed_configurator.json',
         'Resonance\mulines\configured_speed.py', 'Resonance\mulines\contraction_detector.py',
         'Resonance\python\Lib\site-packages\emg_runtime_bootstrap.py',
         'Bridge\config.py', 'Bridge\emg_game_bridge.py', 'Bridge\udp_game_bridge.py', 'Integration\run_game.py',
         'Game\API\gameapi.py',
-        'Resonance\data\recording.h5', 'Game\main.py', 'Game\requirements.txt'
+        'Game\main.py', 'Game\requirements.txt', 'Resonance\mulines\requirements.txt'
     )) { Require-File (Join-Path $ProjectRoot $relative) }
     $profile = Get-Content -LiteralPath (Join-Path $ResonanceDir 'params\speed_two_hands.json') -Encoding UTF8 -Raw | ConvertFrom-Json
     $code = ($profile | Where-Object { $_.name -eq 'code' } | Select-Object -First 1).serialized
