@@ -11,7 +11,7 @@
 
 ## Настройки
 
-- `Resonance/params/speed_configurator.json`: источник, частота, каналы, единицы, фильтры, параметры детектора и Bridge. Выходы SPEED с историческими именами `left_contraction_event` и `right_contraction_event` содержат непрерывную относительную активность. Отдельные события сокращения передаются в игру по UDP.
+- `Resonance/params/speed_configurator.json`: источник, частота, каналы, единицы, фильтры, параметры детектора и Bridge. Выходы SPEED `left_contraction_event` и `right_contraction_event` содержат один пик на завершённое сокращение и ноль между событиями. Те же события сокращения передаются в игру по UDP.
 - `Resonance/params/speed_two_hands.json`: профиль SPEED с Native LSL. Если источник имеет другое имя, выберите его вручную в Stream 1.
 - `Game/Config.txt`: игровые параметры, длительность рывка, выбранная рука и настройки клавиатурного теста. UDP-порт относится к `Bridge`, а не к игровому движку.
 - `Bridge/`: отдельный UDP-адаптер между SPEED и публичным `Game/API/gameapi.py`.

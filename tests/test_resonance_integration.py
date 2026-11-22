@@ -65,6 +65,7 @@ class ResonanceIntegrationTests(unittest.TestCase):
                     samples[:, channel] += envelope * np.sin(2 * np.pi * 90 * t)
                 timestamps = np.rint(t * 1e9).astype(np.int64)
                 counts = dict.fromkeys(names, 0)
+                outputs = {name: [] for name in names}
                 events.on_start()
                 for start in range(0, len(t), 50):
                     times = timestamps[start:start + 50]
@@ -76,8 +77,15 @@ class ResonanceIntegrationTests(unittest.TestCase):
                             self.assertEqual(data.shape, (50, 1))
                             self.assertTrue(np.isfinite(data).all())
                             counts[stream.name] += len(data)
+                            outputs[stream.name].append(np.asarray(data).copy())
                 events.on_stop()
                 self.assertEqual(list(counts.values()), [5000, 5000])
+                for name, start_time in zip(names, (4.0, 6.0)):
+                    pulses = np.concatenate(outputs[name]).ravel()
+                    indices = np.flatnonzero(pulses)
+                    self.assertEqual(len(indices), 1, name)
+                    self.assertGreater(timestamps[indices[0]], int((start_time + .35) * 1e9))
+                    self.assertTrue(0 < pulses[indices[0]] <= 1)
                 deadline = time.monotonic() + 2
                 while bridge.received < 2 and time.monotonic() < deadline:
                     time.sleep(.005)

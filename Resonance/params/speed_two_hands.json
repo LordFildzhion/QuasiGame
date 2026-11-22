@@ -1,7 +1,7 @@
 [
   {
     "attributes": null,
-    "description": "Two activity-index outputs with historical contraction_event names. Discrete contraction events are sent through Bridge/UDP. Loads params/speed_configurator.json.",
+    "description": "Two contraction-event outputs: one strength pulse per completed contraction, zero between events. The same events are sent through Bridge/UDP. Loads params/speed_configurator.json.",
     "enabled": true,
     "group": "default",
     "index": 201,
