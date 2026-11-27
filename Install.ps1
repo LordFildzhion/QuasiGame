@@ -1,5 +1,4 @@
 ﻿#requires -version 5.1
-# Windows first-run setup. Existing Resonance runtime is kept unchanged.
 [CmdletBinding()]
 param()
 
@@ -73,8 +72,6 @@ function Is-Python312([string]$PythonExe) {
     } catch { return $false }
 }
 function Get-BootstrapPython {
-    # Use the Python already available on this PC only to run uv.
-    # The game itself receives a separate, project-local Python 3.12 environment.
     foreach ($name in @('python.exe', 'python3.exe')) {
         $cmd = Get-Command $name -ErrorAction SilentlyContinue
         if ($null -eq $cmd) { continue }
@@ -100,9 +97,6 @@ function Ensure-Uv([string]$BootstrapPython) {
 }
 function Ensure-ManagedPython312([string]$BootstrapPython) {
     $managedDir = Join-Path $RuntimeDir 'PythonManaged'
-    # Keep uv-managed interpreters inside this project and prevent registry
-    # discovery/registration. This bypasses the broken python.org MSI bundle
-    # registration without deleting or modifying any existing Python install.
     $env:UV_PYTHON_INSTALL_DIR = $managedDir
     $env:UV_PYTHON_NO_REGISTRY = '1'
     $env:UV_PYTHON_INSTALL_REGISTRY = '0'
@@ -159,7 +153,6 @@ function Ensure-GameDependencies {
 
 try {
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Windows x64 is required by this Resonance distribution.' }
-    # env.bat sets a private PYTHONHOME; do not let it poison an external Python process.
     foreach ($name in @('PYTHONHOME','PYTHONPATH','PYTHONNOUSERSITE')) {
         Remove-Item -Path ('Env:' + $name) -ErrorAction SilentlyContinue
     }
@@ -176,6 +169,7 @@ try {
         'Game\main.py', 'Game\requirements.txt', 'Resonance\mulines\requirements.txt'
     )) { Require-File (Join-Path $ProjectRoot $relative) }
     $profile = Get-Content -LiteralPath (Join-Path $ResonanceDir 'params\speed_two_hands.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+    $null = Get-Content -LiteralPath (Join-Path $ResonanceDir 'params\speed_configurator.json') -Encoding UTF8 -Raw | ConvertFrom-Json
     $code = ($profile | Where-Object { $_.name -eq 'code' } | Select-Object -First 1).serialized
     if ($code -notmatch 'emg_runtime_bootstrap\.build') { throw 'Not the expected two-hand SPEED profile.' }
     Ensure-VcRedist

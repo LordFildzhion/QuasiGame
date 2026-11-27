@@ -1,4 +1,3 @@
-"""Small OOP primitives for 2D overlays."""
 from __future__ import annotations
 from abc import ABC, abstractmethod
 import pygame
@@ -24,7 +23,7 @@ class UIContainer(Widget):
 
 class Label(Widget):
     def __init__(self, value, position, size=18, color=(238, 246, 250)):
-        self.value = value  # callable: UI information is read from state objects
+        self.value = value
         self.position = position
         self.size = size
         self.color = color

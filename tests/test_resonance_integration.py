@@ -1,7 +1,3 @@
-"""Execute the shipped Python plan, UDP bridge, API and game on synthetic data.
-
-This checks the native service's Python boundary, not a physical LSL outlet.
-"""
 import json
 import os
 from pathlib import Path
@@ -45,8 +41,7 @@ class ResonanceIntegrationTests(unittest.TestCase):
                 config["channels"]["left_channel"] = 1
                 config["channels"]["right_channel"] = 2
                 config["bridge"]["port"] = bridge.socket.getsockname()[1]
-                config["event_detection"]["onset_sigma"] = 4
-                config["event_detection"]["release_sigma"] = 1.5
+                config["event_detection"] = {"calibration_seconds": 5.0, "signal_timeout": .3}
                 path = Path(directory) / "speed.json"
                 with path.open("w", encoding="utf-8") as file:
                     json.dump(config, file)
@@ -58,10 +53,11 @@ class ResonanceIntegrationTests(unittest.TestCase):
                 names = [payload.name for command, payload in commands if command == "createOutputStream"]
                 self.assertEqual(names, ["left_contraction_event", "right_contraction_event"])
                 adapter = internal.execution_plan._plan[0].call._adapter
-                t = np.arange(5000) / 500
+                t = np.arange(6000) / 500
                 samples = np.random.default_rng(73).normal(0, .15e-6, (len(t), 2))
-                for channel, start in ((0, 4.0), (1, 6.0)):
-                    envelope = .6e-6 + 3e-6 * ((t >= start) & (t < start + .35))
+                for channel, start in ((0, 6.0), (1, 8.0)):
+                    rest_envelope = np.where(t < 5.0, .8e-6, .6e-6)
+                    envelope = rest_envelope + 3e-6 * ((t >= start) & (t < start + .35))
                     samples[:, channel] += envelope * np.sin(2 * np.pi * 90 * t)
                 timestamps = np.rint(t * 1e9).astype(np.int64)
                 counts = dict.fromkeys(names, 0)
@@ -79,13 +75,15 @@ class ResonanceIntegrationTests(unittest.TestCase):
                             counts[stream.name] += len(data)
                             outputs[stream.name].append(np.asarray(data).copy())
                 events.on_stop()
-                self.assertEqual(list(counts.values()), [5000, 5000])
-                for name, start_time in zip(names, (4.0, 6.0)):
+                self.assertEqual(list(counts.values()), [len(t), len(t)])
+                output_event_times = {}
+                for name, start_time in zip(names, (6.0, 8.0)):
                     pulses = np.concatenate(outputs[name]).ravel()
                     indices = np.flatnonzero(pulses)
                     self.assertEqual(len(indices), 1, name)
-                    self.assertGreater(timestamps[indices[0]], int((start_time + .35) * 1e9))
-                    self.assertTrue(0 < pulses[indices[0]] <= 1)
+                    self.assertGreaterEqual(timestamps[indices[0]], int((start_time + .35 + .3) * 1e9))
+                    self.assertEqual(pulses[indices[0]], 1.0)
+                    output_event_times[name] = int(timestamps[indices[0]])
                 deadline = time.monotonic() + 2
                 while bridge.received < 2 and time.monotonic() < deadline:
                     time.sleep(.005)
@@ -109,7 +107,8 @@ class ResonanceIntegrationTests(unittest.TestCase):
                 loop.run(overlay)
                 self.assertEqual((emg.total_events, fish.escapes, overlay.frames), (1, 1, 20))
                 self.assertEqual(emg.last_event.arm, "right")
-                self.assertGreater(emg.last_event.timestamp_ns, 6_000_000_000)
+                self.assertEqual(emg.last_event.timestamp_ns, output_event_times["right_contraction_event"])
+                self.assertEqual(emg.last_event.strength, 1.0)
         finally:
             if adapter is not None and adapter.publisher is not None:
                 adapter.publisher.close()

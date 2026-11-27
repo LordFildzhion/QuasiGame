@@ -1,4 +1,3 @@
-"""Numerical and continuity contracts for the EEG/EMG processing components."""
 from pathlib import Path
 import sys
 import tempfile
@@ -123,7 +122,8 @@ class SignalIntegrityTests(unittest.TestCase):
 
 class DetectorContinuityTests(unittest.TestCase):
     def detector(self):
-        return ContractionEventDetector(500, ContractionDetectorSettings(calibration_seconds=0.1))
+        return ContractionEventDetector(500, ContractionDetectorSettings(
+            calibration_seconds=0.1, signal_timeout=0.02))
 
     def test_time_discontinuity_cancels_unfinished_contraction(self):
         values = np.full((80, 2), 1e-6)
@@ -149,13 +149,15 @@ class DetectorContinuityTests(unittest.TestCase):
 
     def test_reconnect_recalibrates_and_allows_new_events(self):
         values = np.full((150, 2), 1e-6)
-        values[50:60] = 2e-6
+        values[50:60] = 4e-6
         values[110:130] = 2e-6
         times = np.arange(len(values), dtype=np.int64) * 2_000_000
         times[60:] += 1_000_000_000
         events, _ = self.detector().process(values, timestamps_ns=times)
         self.assertEqual([event.arm for event in events], ["left", "right"])
         self.assertTrue(all(event.timestamp_ns > 1_200_000_000 for event in events))
+        self.assertEqual([event.strength for event in events], [.5, .5])
+        self.assertEqual([event.max_signal_value for event in events], [4e-6, 4e-6])
 
     def test_contiguous_contraction_is_identical_across_chunks(self):
         values = np.full((100, 2), 1e-6)

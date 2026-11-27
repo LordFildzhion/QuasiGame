@@ -1,4 +1,3 @@
-"""Model/interface checks for the optional EEG CSP/LDA pipeline, not EMG."""
 import json
 from pathlib import Path
 import sys
@@ -8,7 +7,6 @@ import unittest
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-# Use the shipped pure Python API with this interpreter's native numerical libraries.
 sys.path.append(str(ROOT / "Resonance/python/Lib/site-packages"))
 sys.path.insert(0, str(ROOT / "Resonance/mulines/src"))
 
@@ -89,7 +87,6 @@ class MuClassifierTests(unittest.TestCase):
             self.assertEqual(result.shape, (11, 1))
             self.assertTrue(np.isfinite(result).all())
             np.testing.assert_array_equal(times, np.arange(999, 2000, 100) * 1_000_000)
-        # Independent batch reference for CSP log-variance and the trained LDA.
         from scipy import signal
         from scipy.special import expit
         model = json.loads(self.model.read_text())

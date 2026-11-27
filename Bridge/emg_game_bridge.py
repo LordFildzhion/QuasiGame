@@ -1,8 +1,3 @@
-"""SPEED-side transport adapter: contraction events -> local UDP packets.
-
-This module knows nothing about the QuasiGame engine or its classes. The
-receiver/adapter in Bridge.udp_game_bridge translates packets into GameAPI calls.
-"""
 from __future__ import annotations
 
 import json
@@ -19,7 +14,6 @@ class GameBridgePublisher:
         self.address = (str(host), int(port))
         if not 1 <= self.address[1] <= 65535:
             raise ValueError("UDP port must be in [1,65535]")
-        # Monotonic across SPEED re-Prepare/restarts on this machine.
         self.sequence = time.monotonic_ns()
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.setblocking(False)

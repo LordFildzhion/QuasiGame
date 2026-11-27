@@ -1,4 +1,3 @@
-"""Only scene sprite rendering; HUD widgets live in GameEngine.UI."""
 import pygame
 from .Scene import Scene
 from .Components.Sprite import Sprite

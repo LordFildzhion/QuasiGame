@@ -1,14 +1,3 @@
-#!/usr/bin/env python3
-"""Final two-channel sEMG pipeline for Resonance/SPEED.
-
-The pipeline uses the existing marker-derived rest baseline and rolling
-normalizer. Its output is a relative activity index, not MVC-normalized force.
-
-Offline:
-  python final_emg_interpreter.py analyze recording.h5 calib/emg_baseline.json
-
-The live SPEED pipeline is registered by configured_speed.build_configured_speed.
-"""
 from __future__ import annotations
 
 import argparse
@@ -32,7 +21,6 @@ from noise_quality import MainsCancellerConfig, NoiseSuppressor, SignalQualityCo
 
 
 class FinalEMGInterpreter:
-    """Combines band/noise suppression, RMS, rolling normalization and quality gating."""
 
     def __init__(
         self,
@@ -43,8 +31,6 @@ class FinalEMGInterpreter:
     ) -> None:
         self.adaptive = adaptive
         self.sampling_rate_hz = adaptive.sampling_rate_hz
-        # NoiseSuppressor wraps the same stateful Butterworth + notch + RMS
-        # frontend used when deriving the baseline report.
         self.mains_config = mains_config or MainsCancellerConfig()
         self.noise_suppressor = NoiseSuppressor(
             self.sampling_rate_hz,
@@ -96,9 +82,7 @@ class FinalEMGInterpreter:
             )
         selected = matrix[:, self.adaptive.indices]
 
-        # The adaptive processor runs filtered RMS and baseline/rolling logic.
         frame = self.adaptive.process_block(matrix, timestamps_ns)
-        # The monitor observes raw samples independently from the filtered path.
         residual = self.noise_suppressor.last_cancelled_samples
         quality_frame = self.quality_monitor.process(selected, residual, timestamps_ns)
         self.last_quality_metrics = self.quality_monitor.metrics
@@ -106,12 +90,6 @@ class FinalEMGInterpreter:
         left_quality = np.minimum(frame.left_signal_quality, quality_frame.quality[:, 0])
         right_quality = np.minimum(frame.right_signal_quality, quality_frame.quality[:, 1])
 
-        # The adaptive rolling normalizer's profile gate is intentionally not
-        # used as a hard game-control gate: a new sensor in manual-threshold
-        # mode has no task/rest baseline classification yet. Keep the
-        # diagnostic quality score, and require a full runtime quality window,
-        # an artifact-free window and finite input. The event detector then estimates its own quiet
-        # noise floor and performs onset/release hysteresis.
         finite = np.isfinite(selected)
         left_valid = quality_frame.ready[:, 0] & quality_frame.artifact_free[:, 0] & finite[:, 0]
         right_valid = quality_frame.ready[:, 1] & quality_frame.artifact_free[:, 1] & finite[:, 1]
@@ -142,7 +120,6 @@ def analyze_recording(
     rolling_config: RollingNormalizerConfig | None = None,
     quality_config: SignalQualityConfig | None = None,
 ) -> dict[str, str]:
-    """Run the final streaming pipeline over an existing HDF5 recording."""
     if chunk_seconds <= 0 or output_step_ms <= 0:
         raise ValueError("chunk_seconds и output_step_ms должны быть положительными")
     report = load_baseline_report(baseline_report_path)

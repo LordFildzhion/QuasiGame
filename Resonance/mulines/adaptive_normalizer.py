@@ -1,16 +1,3 @@
-#!/usr/bin/env python3
-"""Rolling sEMG activity normalizer for Resonance/SPEED.
-
-This module reuses the stateful filter/RMS frontend from emg_interpreter.py,
-subtracts per-channel resting thresholds from BaselineEstimator, and produces
-relative 0..1 activity indices using a robust rolling reference. It does NOT
-produce MVC-normalized force estimates.
-
-Offline:
-  python adaptive_normalizer.py analyze recording.h5 emg_analysis/baseline_report.json
-
-The live SPEED pipeline is registered by configured_speed.build_configured_speed.
-"""
 from __future__ import annotations
 
 import argparse
@@ -28,14 +15,6 @@ from emg_interpreter import FilterConfig, StreamingEMGFrontEnd, load_hdf5_record
 
 @dataclass(frozen=True)
 class RollingNormalizerConfig:
-    """Controls rolling reference adaptation.
-
-    `window_seconds` defines how much recent activity contributes to the
-    reference. The reference is the `reference_quantile` percentile of positive
-    (above-baseline-threshold) samples, not the raw maximum. A minimum amount of
-    activity must be present before a reference can become ready, which rejects
-    isolated impulse artifacts.
-    """
 
     window_seconds: float = 10.0
     reference_quantile: float = 95.0
@@ -123,7 +102,6 @@ class AdaptiveEMGFrame:
 
 
 class RollingNormalizer:
-    """Robust rolling normalization for two nonnegative envelope channels."""
 
     def __init__(
         self,
@@ -155,8 +133,6 @@ class RollingNormalizer:
         self.reset()
 
     def reset(self) -> None:
-        # A fixed-size ring buffer retains wall-clock samples, including zeros,
-        # so old peaks really leave the rolling window during inactivity.
         self._history = np.zeros((self._window_samples, 2), dtype=np.float64)
         self._write_index = 0
         self._history_count = 0
@@ -187,7 +163,6 @@ class RollingNormalizer:
 
             current = self._reference[channel]
             if current <= self.config.minimum_reference_rms and candidate > self.config.minimum_reference_rms:
-                # Start the first usable reference without an artificial ramp-up delay.
                 updated = candidate
             else:
                 alpha = self._attack_alpha if candidate >= current else self._release_alpha
@@ -202,7 +177,6 @@ class RollingNormalizer:
         valid_mask: np.ndarray | None = None,
         timestamps_ns: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """Return (index, excess, reference, ready), each shaped [rows, 2]."""
         envelope = np.asarray(envelope_rms, dtype=np.float64)
         thresholds = np.asarray(thresholds_rms, dtype=np.float64).reshape(-1)
         if envelope.ndim != 2 or envelope.shape[1] != 2:
@@ -255,8 +229,6 @@ class RollingNormalizer:
                     if self._active_run[channel] < self._minimum_burst_samples:
                         self._pending[channel].append((self._write_index, value))
                     elif self._active_run[channel] == self._minimum_burst_samples:
-                        # Retroactively accept the leading samples of a burst,
-                        # but only after it has persisted for the debounce time.
                         self._pending[channel].append((self._write_index, value))
                         for history_index, pending_value in self._pending[channel]:
                             self._history[history_index, channel] = pending_value
@@ -304,9 +276,6 @@ def _quality_profile(
     payload: dict[str, Any],
     minimum_control_quality: float = 0.50,
 ) -> ChannelQualityProfile:
-    """Build a conservative, explainable quality score from BaselineEstimator."""
-    # Prefer explicit task-block intervals; fall back to microrepeat windows
-    # for baseline reports created by older versions.
     ratio = _finite_optional(payload.get("task_block_to_rest_q95_ratio"))
     if ratio is None:
         ratio = _finite_optional(payload.get("task_to_rest_q95_ratio"))
@@ -315,7 +284,6 @@ def _quality_profile(
     status = str(payload.get("status", "unknown"))
     warnings = tuple(str(item) for item in payload.get("warnings", []))
 
-    # Heuristic engineering score, not a probability or clinical quality metric.
     separation_score = float(np.clip((ratio or 0.0) / 1.5, 0.0, 1.0))
     mains_score = (
         0.0 if mains is None
@@ -349,7 +317,6 @@ def _quality_profile(
 
 
 class AdaptiveEMGInterpreter:
-    """Filter two EMG channels and emit rolling activity + signal quality."""
 
     def __init__(
         self,
@@ -493,7 +460,6 @@ def analyze_recording(
     output_step_ms: float = 50.0,
     chunk_seconds: float = 1.0,
 ) -> dict[str, str]:
-    """Run the same streaming processor over the existing HDF5 file in chunks."""
     if output_step_ms <= 0 or chunk_seconds <= 0:
         raise ValueError("output_step_ms и chunk_seconds должны быть больше нуля")
     report = load_baseline_report(baseline_report_path)

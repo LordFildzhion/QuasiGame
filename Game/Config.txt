@@ -1,35 +1,21 @@
 [fish]
-# Hooked-fish drift (scene_units/second).
 start_speed = 0.05
-# Each catch multiplies the start_speed by value, every slip - divides
 speed_multiplier = 1.1
 max_speed = 0.5
-# Original pull speed = 1 / strength.
 reel_speed_multiplier = 1.0
-# Movement after escape is slip_speed_multiplier * speed.
 slip_speed_multiplier = 10.0
-# Pause after successful catch (seconds).
 catch_pause_seconds = 1.0
-# Safety cap for time used by ONE callback; no long-lived impulse.
 reel_impulse_seconds = 0.10
-# Exact arrival at (0, 1). Raise to enable early escape.
 slip_trigger_distance = 0.0
-# Signal > slip_strength_threshold means immediately slip off.
 start_slip_strength_threshold = 1.0
-# Each catch multiplies the start_slip_strength_threshold by value, every slip - divides
 slip_strength_threshold_multiplier = 0.9
 min_slip_strength_threshold = 0.1
-# Fish caught if its y position < catch_y.
 catch_y = 0.30
 
 [signal]
-# Applied to real and keyboard event strengths before game logic.
 multiplier = 1.0
-# Minimum divisor for 1 / strength, to avoid division by zero.
 min_to_reel = 0.0001
-# 0.06 permits testing the original "weak signal pulls" mechanic.
 keyboard_strength = 0.06
-# Optional EMA smoothing across contraction events. 0 disables it.
 smoothing_seconds = 0.0
 debug = true
 

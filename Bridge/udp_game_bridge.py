@@ -1,4 +1,3 @@
-"""Game-side UDP receiver. This is the only adapter between UDP and GameAPI."""
 from __future__ import annotations
 
 import json

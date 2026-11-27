@@ -1,4 +1,3 @@
-"""Compare exact numerical outputs and timings against a saved Git audit snapshot."""
 import argparse
 import ctypes
 import json

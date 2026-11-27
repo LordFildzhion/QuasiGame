@@ -19,7 +19,6 @@ if not exist "%SPEED_ROOT%\params\speed_two_hands.json" (
   exit /b 1
 )
 start "SPEED EMG" "%PROJECT_ROOT%Start_SPEED_Internal.bat"
-rem Keep the game environment separate from Resonance's embedded Python.
 set "PYTHONHOME="
 set "PYTHONPATH=%PROJECT_ROOT%"
 set "PYTHONNOUSERSITE="
@@ -28,4 +27,4 @@ start "QuasiGame" /D "%PROJECT_ROOT%" "%GAME_PY%" -m Integration.run_game
 echo.
 echo SPEED and QuasiGame opened.
 echo Connect the native LSL source in Resonance, select it in SPEED, then click Prepare and Start.
-echo The first 2 seconds are used to estimate the resting EMG noise floor; keep both hands relaxed.
+echo The first 5 seconds measure the maximum resting EMG noise; keep both hands relaxed.

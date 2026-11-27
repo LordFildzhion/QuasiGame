@@ -1,4 +1,3 @@
-"""ABI wrapper tests using owned ctypes buffers; no physical device is simulated."""
 import ctypes
 import importlib.util
 from pathlib import Path

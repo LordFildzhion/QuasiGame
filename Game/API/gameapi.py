@@ -1,4 +1,3 @@
-"""Small, stable public API used by the Bridge to control the game."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,7 +16,6 @@ class ContractionSignal:
 
 
 class GameAPI:
-    """Thread-safe event inbox. No UDP, LSL, Resonance or Pygame dependencies."""
     def __init__(self) -> None:
         self._events: SimpleQueue[ContractionSignal] = SimpleQueue()
         self._local_sequence = itertools.count(1)
@@ -46,7 +44,6 @@ class GameAPI:
         self._events.put(event)
         return event
 
-    # Compatibility names for a simple external API contract.
     def signalFromLeftArm(self, strength: float) -> ContractionSignal:
         return self.emit_contraction("left", strength)
 

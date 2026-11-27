@@ -1,4 +1,3 @@
-"""Fishing HUD. Reads status directly from FishController (no session object)."""
 from .Widgets import UIContainer, Label, HorizontalGauge, DarkPanel
 
 

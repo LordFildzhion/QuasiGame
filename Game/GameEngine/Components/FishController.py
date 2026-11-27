@@ -71,7 +71,6 @@ class FishController(Component):
         self.signal = signal
 
     def update(self) -> None:
-        """Move once per frame; apply each contraction just like old wasHooked()."""
         dt = max(0.0, float(Time.deltaTime))
         if self.state is FishingState.SWIMMING:
             if self.moove(self.hook.position, self.speed * self.settings.slip_speed_multiplier, dt):
@@ -104,7 +103,6 @@ class FishController(Component):
             self.hook.position = Vector2(self.hook_start)
 
     def moove(self, pos, speed: float, dt: float | None = None) -> bool:
-        """Preserve old public method name, without overshooting the target."""
         dt = float(Time.deltaTime) if dt is None else float(dt)
         if not math.isfinite(dt) or dt <= 0.0:
             return (Vector2(pos) - Vector2(self.gameObject.position)).length() == 0

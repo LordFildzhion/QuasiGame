@@ -1,4 +1,3 @@
-"""Validated user-editable settings; compatible with the existing Config.txt."""
 from __future__ import annotations
 
 from configparser import ConfigParser

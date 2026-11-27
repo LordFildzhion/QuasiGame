@@ -1,4 +1,3 @@
-"""QuasiGame entry points. Transport is injected through GameAPI."""
 from __future__ import annotations
 
 import argparse
@@ -17,7 +16,6 @@ from .GameEngine.Components.EMGInput import EMGInput
 
 
 def create_scene(config: GameConfig, api: GameAPI, *, arm: str, keyboard: bool):
-    """Build the scene; the engine sees GameAPI only, never the UDP bridge."""
     Scene.clear()
     background = GameObject()
     background.position = (0.5, 0.5)
@@ -57,16 +55,13 @@ def create_scene(config: GameConfig, api: GameAPI, *, arm: str, keyboard: bool):
 def create_game(api: GameAPI, config: GameConfig | None = None,
                 *, arm: str | None = None, keyboard: bool = False,
                 config_path: str | Path | None = None):
-    """Return (loop, HUD, EMG input, fish controller) for an external host."""
     selected_config = config or GameConfig.load(
         config_path or Path(__file__).with_name("Config.txt")
     )
     selected_arm = arm or selected_config.input.selected_arm
     if selected_arm not in ("left", "right"):
         raise ValueError("arm must be left or right")
-    # Explicit keyboard=True or config's [input] keyboard=true enables demo mode.
     keyboard = bool(keyboard or selected_config.input.keyboard)
-    # Renderer must initialize Pygame before Sprite loads image assets.
     loop = GameLoop()
     emg, fish = create_scene(selected_config, api, arm=selected_arm, keyboard=keyboard)
     hud = GameHUD(emg, fish, selected_config)

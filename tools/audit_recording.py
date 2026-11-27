@@ -1,4 +1,3 @@
-"""Run the saved recording through a selectable source tree without UDP or data edits."""
 import argparse
 import contextlib
 from dataclasses import replace
@@ -33,7 +32,9 @@ def main():
             self.events = []
 
         def publish_events(self, events):
-            self.events.extend((e.arm, e.strength, e.timestamp_ns, e.peak_rms, e.baseline_rms, e.noise_sigma)
+            self.events.extend(dict(arm=e.arm, strength=e.strength, timestamp_ns=e.timestamp_ns,
+                                    peak_rms=e.peak_rms, max_noise=getattr(e, "max_noise", None),
+                                    max_signal_value=getattr(e, "max_signal_value", None))
                                for e in events)
 
     captured = Capture()

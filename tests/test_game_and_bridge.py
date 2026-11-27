@@ -1,4 +1,3 @@
-"""Game configuration, API, and actual loopback transport contracts."""
 import json
 from pathlib import Path
 import sys

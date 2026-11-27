@@ -1,4 +1,3 @@
-"""Run the project-owned checks; vendor libraries are not collected as tests."""
 import argparse
 import ast
 import os
@@ -9,7 +8,6 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
-sys.dont_write_bytecode = True
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 

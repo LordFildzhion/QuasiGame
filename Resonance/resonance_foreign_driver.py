@@ -10,10 +10,6 @@ class Driver:
         if platform.system() == "Windows":
             resonance_path = os.environ.get('RESONANCE_PATH')
             if resonance_path:
-                # Keep the handle alive for the lifetime of the driver.  Discarding the object
-                # returned by add_dll_directory lets Python close the search directory again at
-                # an arbitrary garbage-collection point.
-                # env.bat supplies a Windows path list, not one directory.
                 directories = [path for path in resonance_path.split(';') if path]
                 if not directories:
                     raise ValueError('RESONANCE_PATH contains no directories')
@@ -101,8 +97,6 @@ class Driver:
 
         def sendChannelData(data):
             import numpy as np
-            # The native ABI wants a row-major [samples, channels] block.  np.rows never
-            # existed; the old wrapper therefore failed before making its first native call.
             values = np.ascontiguousarray(data, dtype=np.float64)
             if values.ndim != 2 or values.shape[1] != channels:
                 raise ValueError('data must have shape (samples, %d)' % channels)
@@ -128,8 +122,6 @@ class Driver:
                     arr.append(v)
             else:
                 import numpy as np
-                # The native buffer is valid only during this callback. Keep one
-                # owned copy, preserving row order without Python element loops.
                 if samples == 0 or channels == 0:
                     arr = np.empty((samples, channels), dtype=np.float64)
                 else:

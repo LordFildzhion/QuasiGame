@@ -1,4 +1,3 @@
-"""Actual headless rendering/game checks and focused integration lifetime checks."""
 from collections import defaultdict
 from dataclasses import replace
 import os

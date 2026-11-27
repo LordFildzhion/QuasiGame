@@ -1,15 +1,3 @@
-#!/usr/bin/env python3
-"""Adaptive sEMG mains cancellation and raw/residual signal quality monitoring.
-
-The adaptive canceller estimates a narrowband line frequency from a rolling
-window and uses two phase-continuous sinusoidal references with NLMS/LMS-style
-coefficient adaptation. It is deliberately conservative: it only adapts when
-there is measurable narrowband energy near the configured mains frequency.
-
-The monitor reports raw and residual line contamination separately. All scores
-are engineering diagnostics, not clinical metrics or proof of physiological
-validity.
-"""
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
@@ -75,13 +63,6 @@ class MainsCancellationFrame:
 
 
 class AdaptiveMainsCanceller:
-    """Stateful two-channel adaptive sinusoid canceller.
-
-    Frequency is estimated from a rolling Hann-windowed spectrum. Each channel
-    has independent sine/cosine coefficients, while the estimated line
-    frequency is shared. Coefficients are adapted sample-by-sample to preserve
-    phase continuity across arbitrary input block boundaries.
-    """
 
     def __init__(
         self,
@@ -104,7 +85,7 @@ class AdaptiveMainsCanceller:
         self._write_index = 0
         self._count = 0
         self._samples_since_update = 0
-        self._weights = np.zeros((2, 2), dtype=np.float64)  # [sin/cos, channel]
+        self._weights = np.zeros((2, 2), dtype=np.float64)
         self._phase = 0.0
         self._frequency_hz = float(self.config.nominal_frequency_hz)
         self._narrowband_fraction = 0.0
@@ -143,15 +124,12 @@ class AdaptiveMainsCanceller:
         if not np.any(band) or not np.any(search):
             return self._frequency_hz, 0.0
 
-        # Normalize each channel before combining so the noisier electrode
-        # cannot completely dominate the shared frequency estimate.
         band_power = np.sum(spectrum[band], axis=0)
         normalized = spectrum / np.maximum(band_power[None, :], np.finfo(float).tiny)
         combined = np.mean(normalized, axis=1)
         search_indices = np.flatnonzero(search)
         peak_index = int(search_indices[np.argmax(combined[search])])
 
-        # Parabolic interpolation in log-power gives sub-bin frequency accuracy.
         if 0 < peak_index < combined.size - 1:
             left, center, right = np.log(combined[peak_index - 1:peak_index + 2] + 1e-30)
             denominator = left - 2.0 * center + right
@@ -289,7 +267,7 @@ class SignalQualityConfig:
 @dataclass(frozen=True)
 class ChannelQualityMetrics:
     finite_fraction: float = 0.0
-    mains_fraction: float = 1.0  # Backward-compatible alias for residual_mains_fraction.
+    mains_fraction: float = 1.0
     raw_mains_fraction: float = 1.0
     residual_mains_fraction: float = 1.0
     mains_attenuation_db: float = 0.0
@@ -316,7 +294,6 @@ class SignalQualityFrame:
 
 
 class NoiseSuppressor:
-    """Adaptive mains cancellation, Butterworth band-pass, optional IIR notch and RMS."""
 
     def __init__(
         self,
@@ -353,7 +330,6 @@ class NoiseSuppressor:
 
 
 class SignalQualityMonitor:
-    """Rolling quality monitor distinguishing input and residual mains energy."""
 
     def __init__(
         self,

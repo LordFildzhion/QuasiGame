@@ -1,4 +1,3 @@
-"""Game-side EMG input. Test and live events use the same signal settings."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -45,7 +44,6 @@ class EMGInput(Component):
         if self.settings.debug:
             print("Got signal: row = " + str(event.strength) + " transformed = " + str(scaled))
         if scaled is None:
-            # GameAPI already validates event values; defensive fallback.
             scaled = 0.0
         tau = self.settings.smoothing_seconds
         if tau > 0 and self._smooth_strength is not None and self._smooth_time_ns is not None:
@@ -87,7 +85,6 @@ class EMGInput(Component):
                     timestamp_ns=time.time_ns(),
                 ))
             self._pressed_space = space
-            # Intentional keyboard test mode: don't mix in live packets.
             self.api.drain_events()
         else:
             incoming = self.api.drain_events(self.channel)

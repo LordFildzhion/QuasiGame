@@ -1,4 +1,3 @@
-"""Composition root for the game loop and optional UI overlay."""
 import pygame
 from .Renderer import Renderer
 from .Scene import Scene

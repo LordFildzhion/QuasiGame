@@ -1,9 +1,3 @@
-"""Настраиваемый конвейер потоковой обработки ЭМГ в Resonance/SPEED.
-
-JSON-файл в кодировке UTF-8 содержит пользовательские настройки.
-Входной поток выбирается в Resonance Configurator. После изменения обработки
-сигнала нужно перезапустить SPEED и повторно выполнить Prepare.
-"""
 from __future__ import annotations
 
 import json
@@ -28,74 +22,73 @@ from contraction_detector import ContractionDetectorSettings, ContractionEventDe
 
 @dataclass(frozen=True)
 class SpeedSettings:
-    # Имя сервиса-источника для диагностики; фактический вход выбирается в Configurator.
+
     source_service: str
-    # Имя входного потока для диагностики; само по себе не переключает подключённый поток.
+
     source_stream: str
-    # Ожидаемая частота дискретизации, Гц; должна совпадать с частотой входного потока.
-    # Автоматический пересчёт частоты не выполняется.
+
+
     sampling_rate_hz: float
-    # Единицы входных данных: V (вольты), mV (милливольты), uV (микровольты).
-    # Перед обработкой данные переводятся в вольты.
+
+
     input_units: str
 
-    # Номер канала левой руки, начиная с 1; 0 отключает левую сторону.
+
     left_channel: int
-    # Номер канала правой руки, начиная с 1; 0 отключает правую сторону.
+
     right_channel: int
-    # Понятное имя левого датчика для диагностического профиля; канал не выбирает.
+
     left_sensor_name: str
-    # Понятное имя правого датчика для диагностического профиля; канал не выбирает.
+
     right_sensor_name: str
 
-    # Режим нормализации: baseline — пороги из калибровки, manual — без вычитания порога.
-    # baseline требует совпадения каналов, частоты и фильтра с калибровкой и input_units=V.
+
+
     threshold_mode: str
 
-    # Нижняя граница полосового фильтра, Гц; более медленные колебания ослабляются.
+
     low_hz: float
-    # Верхняя граница полосового фильтра, Гц; более быстрые колебания ослабляются.
-    # Требуется 0 < low_hz < high_hz < sampling_rate_hz / 2.
+
+
     high_hz: float
-    # Частота узкополосного подавления, Гц (обычно 50); 0 отключает режекторный фильтр.
-    # Адаптивное подавление сетевой помехи при этом сохраняется.
+
+
     notch_hz: float
-    # Добротность режектора (> 0): чем выше значение, тем уже подавляемая полоса.
+
     notch_q: float
-    # Порядок, передаваемый в полосовой фильтр Баттерворта (целое >= 1).
-    # Больший порядок делает спад за границами полосы более крутым.
+
+
     filter_order: int
-    # Окно RMS (среднеквадратичного уровня), мс; большее окно сильнее сглаживает сигнал.
-    # Слишком длинное окно размывает короткие сокращения.
+
+
     rms_window_ms: float
-    # Постоянная времени сглаживания при росте RMS, мс; меньше — быстрее реакция.
+
     attack_ms: float
-    # Постоянная времени сглаживания при спаде RMS, мс; меньше — быстрее спад огибающей.
-    # Отличается от event_detector.release_ms — времени подтверждения конца сокращения.
+
+
     release_ms: float
-    # Длительность истории для адаптивной нормализации, секунды.
-    # Опорный уровень по умолчанию — 95-й процентиль активности выше порога.
+
+
     rolling_window_seconds: float
 
-    # Включает отправку событий сокращения в игру через Bridge по UDP.
+
     bridge_enabled: bool
-    # Адрес получателя UDP-событий; 127.0.0.1 — этот же компьютер.
+
     bridge_host: str
-    # UDP-порт получателя (1–65535); должен совпадать с портом принимающего моста игры.
+
     bridge_port: int
-    # Настройки объекта event_detection: оценка покоя, пороги относительно шума,
-    # длительности, защита от повторных событий и нормировка интенсивности сокращения.
+
     event_detector: ContractionDetectorSettings
 
     @property
     def source_indices(self) -> tuple[int | None, int | None]:
-        # Индексы столбцов с нуля; None означает отключённую сторону.
+
         return (self.left_channel - 1 if self.left_channel else None,
                 self.right_channel - 1 if self.right_channel else None)
 
     @property
     def unit_scale(self) -> float:
-        # Множитель для перевода входных значений в вольты.
+
         return {"V": 1.0, "mV": 1e-3, "uV": 1e-6}[self.input_units]
 
 
@@ -194,15 +187,8 @@ def read_settings(path: str | Path) -> SpeedSettings:
         bridge_host=txt(bridge_section, "host" if bridge_section == "bridge" else "udp_host", legacy.get("udp_host", "127.0.0.1")),
         bridge_port=integer(bridge_section, "port" if bridge_section == "bridge" else "udp_port", legacy.get("udp_port", 8765)),
         event_detector=ContractionDetectorSettings(
-            calibration_seconds=num("event_detection", "calibration_seconds", 2.0),
-            onset_sigma=num("event_detection", "onset_sigma", 4.0),
-            release_sigma=num("event_detection", "release_sigma", 1.5),
-            min_contraction_ms=num("event_detection", "min_contraction_ms", 20.0),
-            release_ms=num("event_detection", "release_ms", 28.0),
-            refractory_ms=num("event_detection", "refractory_ms", 65.0),
-            full_scale_sigma=num("event_detection", "full_scale_sigma", 14.0),
-            baseline_tracking_seconds=num("event_detection", "baseline_tracking_seconds", 12.0),
-            minimum_noise_floor=num("event_detection", "minimum_noise_floor", 1e-12),
+            calibration_seconds=num("event_detection", "calibration_seconds", 5.0),
+            signal_timeout=num("event_detection", "signal_timeout", 0.3),
         ),
     )
     validate_settings(value)
@@ -237,7 +223,7 @@ def validate_settings(settings: SpeedSettings) -> None:
         raise ValueError("bridge.host cannot be empty")
     filters = make_filter(s)
     filters.validate(s.sampling_rate_hz)
-    # Контроль качества и адаптивное подавление сетевой помехи используют полосы 45–55/48–52 Гц.
+
     if s.sampling_rate_hz <= 110:
         raise ValueError("This EMG pipeline requires sampling_rate_hz > 110 (50Hz quality bands)")
     make_rolling(s).validate(s.sampling_rate_hz)
@@ -287,8 +273,8 @@ def _uncalibrated_profile(side: str, position: int, active: bool, label: str) ->
         task_to_rest_q95_ratio=None,
         mains_fraction_45_55_hz=None,
         interval_q95_cv=None,
-        # Отмечаем отсутствие калибровочного допуска. FinalEMGInterpreter
-        # отдельно рассчитывает допустимость текущего сигнала по контролю качества.
+
+
         quality_score=1.0 if active else 0.0,
         control_allowed=False,
         warnings=("New sensor requires separate rest/task calibration",),
@@ -302,12 +288,12 @@ def new_interpreter(s: SpeedSettings, baseline_path: str | Path) -> FinalEMGInte
         _validate_baseline_mode(s, report)
         processor = FinalEMGInterpreter.from_baseline_report(
             baseline_path, normalizer_config=rolling)
-        # Потоковый интерфейс выбирает не более двух столбцов.
-        # Остальные параметры фильтра, порогов и качества сохраняются из калибровки.
+
+
         processor.adaptive.indices = (0, 1)
         return processor
 
-    # В manual нормализатор не вычитает порог; детектор событий отдельно оценивает фон покоя.
+
     adaptive = AdaptiveEMGInterpreter(
         sampling_rate_hz=s.sampling_rate_hz,
         left_channel_index=0,
@@ -319,17 +305,17 @@ def new_interpreter(s: SpeedSettings, baseline_path: str | Path) -> FinalEMGInte
         filter_config=make_filter(s),
         normalizer_config=rolling,
     )
-    # Подстраиваем полосу контроля качества под заданный фильтр.
+
     monitor = SignalQualityConfig(
         signal_low_hz=s.low_hz, signal_high_hz=s.high_hz,
     )
-    # В manual настройки подавителя самостоятельны и не требуют отчёта калибровки.
+
     mains = MainsCancellerConfig()
     return FinalEMGInterpreter(adaptive, quality_config=monitor, mains_config=mains)
 
 
 class ConfiguredSpeedProcessor:
-    """Адаптер массивов каналов Resonance к алгоритму обработки ЭМГ, удобный для тестирования."""
+
     def __init__(self, settings: SpeedSettings, baseline_path: str | Path):
         self.settings = settings
         self.baseline_path = Path(baseline_path)
@@ -384,10 +370,10 @@ class ConfiguredSpeedProcessor:
             if index is not None:
                 selected[:, channel] = raw[:, index] * s.unit_scale
         frame = self.interpreter.process_block(selected, timestamps_ns)
-        # Детектор отключает события неактивных сторон; структура сохраняет два канала.
+
         envelope = np.column_stack((frame.left_rms, frame.right_rms))
-        # Фронтенд выдаёт ноль при NaN/Inf и сбрасывает оба фильтра. Передаём пропуск
-        # детектору явно, чтобы этот ноль не стал подтверждением расслабления мышцы.
+
+
         envelope[~np.isfinite(selected).all(axis=1)] = np.nan
         if self.detector is None:
             raise RuntimeError("Contraction detector was not prepared")
@@ -409,12 +395,12 @@ class ConfiguredSpeedProcessor:
         if not self._detector_ready_reported and all(ready[i] or not enabled[i] for i in range(2)):
             baseline_text = ", ".join(
                 f"{arm}={value:.3g} V" for arm, value, active in zip(
-                    ("left", "right"), self.detector.baselines, enabled
+                    ("left", "right"), self.detector.max_noise, enabled
                 ) if active and value is not None
             )
             print(
                 "QuasiGame contraction detector ready after quiet calibration "
-                f"({self.settings.event_detector.calibration_seconds:g}s); baseline RMS: {baseline_text}",
+                f"({self.settings.event_detector.calibration_seconds:g}s); max_noise RMS: {baseline_text}",
                 flush=True,
             )
             self._detector_ready_reported = True
@@ -425,17 +411,13 @@ class ConfiguredSpeedProcessor:
                 if not self._bridge_error_reported:
                     print(f"QuasiGame Bridge error: {exc!r}", flush=True)
                     self._bridge_error_reported = True
-        # На графике одно завершённое сокращение даёт один пик; между событиями ноль.
-        # Те же события отправляются в Bridge выше.
+
+
         return pulses
 
 
 def build_configured_speed(settings_path: str | Path, baseline_path: str | Path) -> None:
-    """Регистрирует два выхода SPEED с пиками событий сокращений слева и справа.
 
-    Высота пика — нормированная интенсивность завершённого сокращения (0–1).
-    Те же события передаются через Bridge в GameAPI.
-    """
     import resonance
     import resonance.db as db
     import resonance.si as si

@@ -1,11 +1,3 @@
-#!/usr/bin/env python3
-"""Stateful sEMG filtering/RMS and offline MVC calibration.
-
-StreamingEMGFrontEnd retains IIR filter, RMS window and smoothing state between
-blocks. The calibrate command derives per-arm calibration from an HDF5 recording.
-The live SPEED pipeline is registered by configured_speed.build_configured_speed.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -114,7 +106,6 @@ class EMGCalibration:
 
 
 class StreamingEMGFrontEnd:
-    """Stateful filters + RMS envelope; safe to call with consecutive blocks."""
 
     def __init__(self, sampling_rate: float, config: FilterConfig | None = None):
         self.sampling_rate = float(sampling_rate)
@@ -197,8 +188,6 @@ class StreamingEMGFrontEnd:
 
         rms = np.sqrt(np.maximum(mean_square, 0.0))
         smoothed = np.empty_like(rms)
-        # Два скалярных состояния сохраняют ту же каузальную рекурсию без
-        # выделения нескольких крошечных массивов на каждом отсчёте.
         left, right = map(float, self._smoothed)
         attack, release = self._attack_alpha, self._release_alpha
         for index in range(len(rms)):
@@ -214,7 +203,6 @@ class StreamingEMGFrontEnd:
         samples: np.ndarray,
         timestamps_ns: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Return smoothed RMS [rows, 2], resetting across gaps and invalid rows."""
         values = np.asarray(samples, dtype=np.float64)
         if values.ndim != 2 or values.shape[1] != 2:
             raise ValueError(f"Ожидался массив [samples, 2], получено {values.shape}")
@@ -259,7 +247,6 @@ class StreamingEMGFrontEnd:
         return output
 
 
-# --- HDF5 calibration reader -------------------------------------------------
 
 
 def _decode(value: Any) -> str:
@@ -272,7 +259,6 @@ def load_hdf5_recording(
     path: str | Path,
     stream_name: str | None = None,
 ) -> tuple[np.ndarray, list[str | None], float, np.ndarray, str]:
-    """Read either the early /eeg layout or the Resonance stream layout."""
     import h5py
 
     with h5py.File(path, "r") as root:
@@ -439,13 +425,10 @@ def calibrate_from_recording(
 
     def interval_values(interval: tuple[float, float], column: int) -> np.ndarray:
         start, end = interval
-        # Convert relative recording time to sample indexes. Trim interval edges
-        # to avoid filter/gesture onset transients influencing calibration.
         left = int(np.searchsorted(relative_seconds, start, side="left")) + trim_samples
         right = int(np.searchsorted(relative_seconds, end, side="right")) - trim_samples
         left, right = max(0, left), min(len(rms), right)
         values = rms[left:right, column]
-        # Пропуск не является нулевым уровнем покоя и не должен снижать порог.
         values = values[valid_samples[left:right] & np.isfinite(values)]
         if values.size < int(0.5 * sampling_rate):
             raise ValueError(

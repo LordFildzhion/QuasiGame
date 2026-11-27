@@ -1,4 +1,3 @@
-"""Composition root: GameAPI + optional UDP Bridge + QuasiGame engine."""
 from __future__ import annotations
 
 import argparse
@@ -43,7 +42,6 @@ def main() -> None:
             print(f"QuasiGame ready: Bridge UDP {args.host}:{port}, selected arm={arm}", flush=True)
         else:
             print("QuasiGame keyboard test: press Space once per contraction; hold does not repeat", flush=True)
-        # Bind before creating the window; close the bridge even if scene creation fails.
         loop, hud, _emg, _fish = create_game(api, config, arm=arm, keyboard=keyboard)
         loop.run(hud)
     finally:
