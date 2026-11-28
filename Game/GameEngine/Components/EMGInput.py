@@ -8,6 +8,7 @@ import pygame
 from ..Component import Component
 from ..GameConfig import SignalSettings
 from ...API.gameapi import GameAPI, ContractionSignal
+from ..GameLogger import get_logger, game_time
 
 
 class EMGInput(Component):
@@ -41,8 +42,6 @@ class EMGInput(Component):
 
     def _transform(self, event: ContractionSignal) -> ContractionSignal:
         scaled = self.settings.scale(event.strength)
-        if self.settings.debug:
-            print("Got signal: row = " + str(event.strength) + " transformed = " + str(scaled))
         if scaled is None:
             scaled = 0.0
         tau = self.settings.smoothing_seconds
@@ -92,6 +91,18 @@ class EMGInput(Component):
 
         self.events = [self._transform(event) for event in incoming]
         if self.events:
+            logger = get_logger()
+            source = "keyboard" if self.demo else "bridge"
+            for raw, event in zip(incoming, self.events):
+                logger.info(
+                    "[SIGNAL] t=%.3fs arm=%s strength=%.3f (raw=%.3f) seq=%s src=%s",
+                    game_time(),
+                    event.arm,
+                    event.strength,
+                    raw.strength,
+                    event.sequence,
+                    source,
+                )
             self.last_event = self.events[-1]
             self.activity = self.last_event.strength
             self.total_events += len(self.events)

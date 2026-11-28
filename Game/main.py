@@ -13,6 +13,7 @@ from .GameEngine.Components.Sprite import Sprite
 from .GameEngine.Components.Fishingrod import Fishingrod
 from .GameEngine.Components.FishController import FishController
 from .GameEngine.Components.EMGInput import EMGInput
+from .GameEngine.GameLogger import setup_logging, get_logger, is_configured
 
 
 def create_scene(config: GameConfig, api: GameAPI, *, arm: str, keyboard: bool):
@@ -52,12 +53,22 @@ def create_scene(config: GameConfig, api: GameAPI, *, arm: str, keyboard: bool):
     return emg, controller
 
 
+
 def create_game(api: GameAPI, config: GameConfig | None = None,
                 *, arm: str | None = None, keyboard: bool = False,
                 config_path: str | Path | None = None):
-    selected_config = config or GameConfig.load(
-        config_path or Path(__file__).with_name("Config.txt")
-    )
+    
+    config_file = Path(config_path) if config_path else Path(__file__).with_name("Config.txt")
+    selected_config = config or GameConfig.load(config_file)
+
+    if not is_configured():
+        setup_logging(
+            selected_config.logging.log_dir,
+            level=selected_config.logging.level,
+            enabled=selected_config.logging.enabled,
+            base_dir=config_file.resolve().parent,
+        )
+
     selected_arm = arm or selected_config.input.selected_arm
     if selected_arm not in ("left", "right"):
         raise ValueError("arm must be left or right")
@@ -74,13 +85,28 @@ def main() -> None:
     parser.add_argument("--channel", choices=("left", "right"), default=None)
     parser.add_argument("--keyboard", action="store_true")
     args = parser.parse_args()
+
     config = GameConfig.load(args.config)
+    setup_logging(
+        config.logging.log_dir,
+        level=config.logging.level,
+        enabled=config.logging.enabled,
+        base_dir=args.config.resolve().parent,
+    )
+    logger = get_logger()
+    logger.info("=" * 60)
+    logger.info("FISHING GAME STARTED")
+    logger.info("=" * 60)
+    logger.info("Config file: %s", args.config)
+    logger.info("Fish:   %s", config.fish)
+    logger.info("Signal: %s", config.signal)
+    logger.info("Input:  %s", config.input)
+
     api = GameAPI()
     loop, hud, _emg, _fish = create_game(
         api, config, arm=args.channel, keyboard=args.keyboard
     )
     loop.run(hud)
-
 
 if __name__ == "__main__":
     main()

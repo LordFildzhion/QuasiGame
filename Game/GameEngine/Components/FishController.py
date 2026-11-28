@@ -9,6 +9,7 @@ from ..Scene import Scene
 from ..Time import Time
 from .EMGInput import EMGInput
 from .Fishingrod import Fishingrod
+from ..GameLogger import get_logger, game_time
 
 
 class FishingState(Enum):
@@ -21,8 +22,7 @@ class FishingState(Enum):
 class FishController(Component):
     name = "fishcon"
 
-    def __init__(self, game_object, settings: FishSettings,
-                 min_to_reel: float = 0.02):
+    def __init__(self, game_object, settings: FishSettings, min_to_reel: float = 0.02):
         super().__init__(game_object)
         self.settings = settings
         self.min_to_reel = float(min_to_reel)
@@ -75,6 +75,10 @@ class FishController(Component):
         if self.state is FishingState.SWIMMING:
             if self.moove(self.hook.position, self.speed * self.settings.slip_speed_multiplier, dt):
                 self.state = FishingState.HOOKED
+                get_logger().info(
+                    "[HOOK] t=%.3fs fish hooked (speed=%.4f, slip_threshold=%.3f)",
+                    game_time(), self.speed, self.slip_strength,
+                )
 
         elif self.state is FishingState.HOOKED:
             arrived = self.moove(self.escape_position, self.speed, dt)
@@ -128,10 +132,16 @@ class FishController(Component):
             self._slip_off()
             return
 
-        strength = max(value, self.min_to_reel, 1e-6)
-        reel_speed = self.settings.reel_speed_multiplier / strength
-        dt = max(0.0, float(Time.deltaTime if dt is None else dt))
+        strength = max(0.0, min(1.0, value))
+        if strength < self.min_to_reel:
+            return
 
+        reel_speed = (
+            (1.0 - strength) * self.settings.reel_speed_multiplier
+            + self.settings.min_reel_speed
+        )
+
+        dt = max(0.0, float(Time.deltaTime if dt is None else dt))
         step_dt = min(dt, self.settings.reel_impulse_seconds)
         self.moove(self.rod.getEndPod(), reel_speed, step_dt)
 
@@ -139,14 +149,34 @@ class FishController(Component):
             self.state = FishingState.PULLED_OUT
             self.delay = self.settings.catch_pause_seconds
             self.catches += 1
-            self.speed = min(self.settings.max_speed, self.speed * self.settings.speed_multiplier)
-            self.slip_strength = max(self.settings.min_slip_strength_threshold, self.slip_strength * self.settings.slip_strength_threshold_multiplier)
+            old_speed, old_slip = self.speed, self.slip_strength
+            self.speed = min(self.settings.max_speed,
+                             self.speed * self.settings.speed_multiplier)
+            self.slip_strength = max(
+                self.settings.min_slip_strength_threshold,
+                self.slip_strength * self.settings.slip_strength_threshold_multiplier,
+            )
+            get_logger().info(
+                "[CATCH #%d] t=%.3fs speed %.4f -> %.4f | slip_threshold %.3f -> %.3f",
+                self.catches, game_time(),
+                old_speed, self.speed, old_slip, self.slip_strength,
+            )
 
     def _slip_off(self) -> None:
         if self.state is FishingState.HOOKED:
             self.state = FishingState.SLIPPED_OFF
             self.escapes += 1
-            self.speed = self.speed / self.settings.speed_multiplier
-            self.slip_strength = min(1, self.slip_strength / self.settings.slip_strength_threshold_multiplier)
 
+            old_speed = self.speed
+            old_slip = self.slip_strength
+            self.speed = self.speed / self.settings.speed_multiplier
+            self.slip_strength = min(
+                1.0, self.slip_strength / self.settings.slip_strength_threshold_multiplier
+            )
+            get_logger().info(
+                "[SLIP #%d] t=%.3fs speed %.4f -> %.4f | slip_threshold %.3f -> %.3f",
+                self.escapes, game_time(),
+                old_speed, self.speed,
+                old_slip, self.slip_strength,
+            )
 

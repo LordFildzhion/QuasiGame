@@ -12,6 +12,7 @@ class FishSettings:
     speed_multiplier: float = 1.01
     max_speed: float = 0.5
     reel_speed_multiplier: float = 1.0
+    min_reel_speed: float = 0.05
     slip_speed_multiplier: float = 10.0
     catch_pause_seconds: float = 1.0
     reel_impulse_seconds: float = 0.10
@@ -22,11 +23,15 @@ class FishSettings:
     catch_y: float = 0.30
 
     def __post_init__(self):
-        for name in ("start_speed", "speed_multiplier", "max_speed", "reel_speed_multiplier",
-                     "slip_speed_multiplier", "slip_strength_threshold_multiplier"):
+        for name in ("start_speed", "speed_multiplier", "max_speed",
+                     "reel_speed_multiplier", "slip_speed_multiplier",
+                     "slip_strength_threshold_multiplier"):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"fish.{name} must be finite and positive")
+
+        if not math.isfinite(self.min_reel_speed) or self.min_reel_speed < 0:
+            raise ValueError("fish.min_reel_speed must be finite and nonnegative")
         if not math.isfinite(self.catch_pause_seconds) or self.catch_pause_seconds < 0:
             raise ValueError("fish.catch_pause_seconds must be finite and nonnegative")
         if not math.isfinite(self.slip_trigger_distance) or not 0 <= self.slip_trigger_distance <= 0.50:
@@ -47,7 +52,6 @@ class SignalSettings:
     min_to_reel: float = 0.02
     keyboard_strength: float = 0.06
     smoothing_seconds: float = 0.0
-    debug: bool = False
 
     def __post_init__(self):
         if not math.isfinite(self.multiplier) or self.multiplier <= 0:
@@ -74,12 +78,26 @@ class InputSettings:
         if self.selected_arm not in {"left", "right"}:
             raise ValueError("input.selected_arm must be left or right")
 
+@dataclass(frozen=True)
+class LoggingSettings:
+    enabled: bool = True
+    log_dir: str = "logs"
+    level: str = "DEBUG"
+
+    def __post_init__(self):
+        if not isinstance(self.log_dir, str) or not self.log_dir.strip():
+            raise ValueError("logging.log_dir must be a non-empty string")
+        valid = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+        if str(self.level).upper() not in valid:
+            raise ValueError(f"logging.level must be one of {sorted(valid)}")
+
 
 @dataclass(frozen=True)
 class GameConfig:
     fish: FishSettings = FishSettings()
     signal: SignalSettings = SignalSettings()
     input: InputSettings = InputSettings()
+    logging: LoggingSettings = LoggingSettings()
 
     @classmethod
     def load(cls, filename: str | Path) -> "GameConfig":
@@ -101,6 +119,7 @@ class GameConfig:
             speed_multiplier=get("fish", "speed_multiplier", defaults.speed_multiplier, float),
             max_speed=get("fish", "max_speed", defaults.max_speed, float),
             reel_speed_multiplier=get("fish", "reel_speed_multiplier", defaults.reel_speed_multiplier, float),
+            min_reel_speed=get("fish", "min_reel_speed", defaults.min_reel_speed, float),
             catch_pause_seconds=get("fish", "catch_pause_seconds", defaults.catch_pause_seconds, float),
             slip_speed_multiplier=get("fish", "slip_speed_multiplier", defaults.slip_speed_multiplier, float),
             slip_trigger_distance=get("fish", "slip_trigger_distance", defaults.slip_trigger_distance, float),
@@ -115,8 +134,7 @@ class GameConfig:
             multiplier=get("signal", "multiplier", sig_def.multiplier, float),
             min_to_reel=get("signal", "min_to_reel", sig_def.min_to_reel, float),
             keyboard_strength=get("signal", "keyboard_strength", sig_def.keyboard_strength, float),
-            smoothing_seconds=get("signal", "smoothing_seconds", sig_def.smoothing_seconds, float),
-            debug=parser.getboolean("signal", "debug", fallback=False)
+            smoothing_seconds=get("signal", "smoothing_seconds", sig_def.smoothing_seconds, float)
         )
         section = "input" if parser.has_section("input") else "connection"
         try:
@@ -127,4 +145,26 @@ class GameConfig:
             selected_arm=parser.get(section, "selected_arm", fallback="right").strip().lower(),
             keyboard=keyboard,
         )
-        return cls(fish, signal, input_settings)
+
+        section = "input" if parser.has_section("input") else "connection"
+        try:
+            keyboard = parser.getboolean(section, "keyboard", fallback=False)
+        except ValueError as exc:
+            raise ValueError(f"Invalid [{section}] keyboard flag") from exc
+        input_settings = InputSettings(
+            selected_arm=parser.get(section, "selected_arm", fallback="right").strip().lower(),
+            keyboard=keyboard,
+        )
+
+        try:
+            logging_enabled = parser.getboolean("logging", "enabled", fallback=True)
+        except ValueError as exc:
+            raise ValueError("Invalid [logging] enabled flag") from exc
+
+        logging_settings = LoggingSettings(
+            enabled=logging_enabled,
+            log_dir=parser.get("logging", "log_dir", fallback="logs").strip(),
+            level=parser.get("logging", "level", fallback="DEBUG").strip().upper(),
+        )
+
+        return cls(fish, signal, input_settings, logging_settings)
