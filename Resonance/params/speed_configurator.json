@@ -8,10 +8,12 @@
   "channels": {
     "left_channel": 0,
     "right_channel": 2,
+    "secondary_channel": 1,
     "left_sensor_name": "left_p",
     "right_sensor_name": "right_p"
   },
   "filter": {
+    "method": "tkeo",
     "low_hz": 20,
     "high_hz": 200,
     "notch_hz": 50,

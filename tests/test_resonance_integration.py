@@ -38,8 +38,6 @@ class ResonanceIntegrationTests(unittest.TestCase):
             bridge.start()
             with tempfile.TemporaryDirectory() as directory:
                 config = json.loads((ROOT / "Resonance/params/speed_configurator.json").read_text(encoding="utf-8-sig"))
-                config["channels"]["left_channel"] = 1
-                config["channels"]["right_channel"] = 2
                 config["bridge"]["port"] = bridge.socket.getsockname()[1]
                 config["event_detection"] = {"calibration_seconds": 5.0, "signal_timeout": .3}
                 path = Path(directory) / "speed.json"
@@ -51,7 +49,7 @@ class ResonanceIntegrationTests(unittest.TestCase):
                 events.on_prepare(lambda: build_configured_speed(path, Path(directory) / "missing.json"), [source])
                 commands = internal.pop_queue()
                 names = [payload.name for command, payload in commands if command == "createOutputStream"]
-                self.assertEqual(names, ["left_contraction_event", "right_contraction_event"])
+                self.assertEqual(names, ["right_tkeo_envelope_uv", "right_contraction_event"])
                 adapter = internal.execution_plan._plan[0].call._adapter
                 t = np.arange(6000) / 500
                 samples = np.random.default_rng(73).normal(0, .15e-6, (len(t), 2))
@@ -76,14 +74,15 @@ class ResonanceIntegrationTests(unittest.TestCase):
                             outputs[stream.name].append(np.asarray(data).copy())
                 events.on_stop()
                 self.assertEqual(list(counts.values()), [len(t), len(t)])
-                output_event_times = {}
-                for name, start_time in zip(names, (6.0, 8.0)):
-                    pulses = np.concatenate(outputs[name]).ravel()
-                    indices = np.flatnonzero(pulses)
-                    self.assertEqual(len(indices), 1, name)
-                    self.assertGreaterEqual(timestamps[indices[0]], int((start_time + .35 + .3) * 1e9))
-                    self.assertEqual(pulses[indices[0]], 1.0)
-                    output_event_times[name] = int(timestamps[indices[0]])
+                envelope_uv = np.concatenate(outputs["right_tkeo_envelope_uv"]).ravel()
+                pulses = np.concatenate(outputs["right_contraction_event"]).ravel()
+                indices = np.flatnonzero(pulses)
+                self.assertEqual(len(indices), 2)
+                self.assertEqual(pulses[indices[0]], 1.0)
+                for index, start_time in zip(indices, (6.0, 8.0)):
+                    active = (t >= start_time + .1) & (t < start_time + .3)
+                    self.assertGreater(np.median(envelope_uv[active]), np.median(envelope_uv[t < 5]) * 2)
+                    self.assertGreaterEqual(timestamps[index], int((start_time + .35 + .3) * 1e9))
                 deadline = time.monotonic() + 2
                 while bridge.received < 2 and time.monotonic() < deadline:
                     time.sleep(.005)
@@ -105,10 +104,10 @@ class ResonanceIntegrationTests(unittest.TestCase):
 
                 overlay = Overlay()
                 loop.run(overlay)
-                self.assertEqual((emg.total_events, fish.escapes, overlay.frames), (1, 1, 20))
+                self.assertEqual((emg.total_events, fish.escapes, overlay.frames), (2, 1, 20))
                 self.assertEqual(emg.last_event.arm, "right")
-                self.assertEqual(emg.last_event.timestamp_ns, output_event_times["right_contraction_event"])
-                self.assertEqual(emg.last_event.strength, 1.0)
+                self.assertEqual(emg.last_event.timestamp_ns, timestamps[indices[-1]])
+                self.assertEqual(emg.last_event.strength, pulses[indices[-1]])
         finally:
             if adapter is not None and adapter.publisher is not None:
                 adapter.publisher.close()

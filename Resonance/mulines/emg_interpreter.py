@@ -145,15 +145,17 @@ class StreamingEMGFrontEnd:
         self.reset()
 
     def reset(self) -> None:
-        self._sos_zi: np.ndarray | None = None
-        self._rms_zi: np.ndarray | None = None
         self._smoothed = np.zeros(2, dtype=np.float64)
+        self._reset_signal_state()
         self._last_timestamp_ns: int | None = None
 
     def _reset_signal_state(self) -> None:
         self._sos_zi = None
         self._rms_zi = None
         self._smoothed[:] = 0.0
+
+    def _instantaneous_power(self, filtered: np.ndarray) -> np.ndarray:
+        return np.square(filtered)
 
     def _process_contiguous(self, samples: np.ndarray) -> np.ndarray:
         if samples.shape[0] == 0:
@@ -170,21 +172,21 @@ class StreamingEMGFrontEnd:
             zi=self._sos_zi,
         )
 
-        squared = np.square(filtered)
+        power = self._instantaneous_power(filtered)
         if self._window_samples > 1 and self._rms_zi is None:
             steady = signal.lfilter_zi(self._rms_b, [1.0])
-            self._rms_zi = steady[:, np.newaxis] * squared[0][np.newaxis, :]
+            self._rms_zi = steady[:, np.newaxis] * power[0][np.newaxis, :]
 
         if self._window_samples > 1:
             mean_square, self._rms_zi = signal.lfilter(
                 self._rms_b,
                 [1.0],
-                squared,
+                power,
                 axis=0,
                 zi=self._rms_zi,
             )
         else:
-            mean_square = squared
+            mean_square = power
 
         rms = np.sqrt(np.maximum(mean_square, 0.0))
         smoothed = np.empty_like(rms)
@@ -245,6 +247,23 @@ class StreamingEMGFrontEnd:
             index = end
 
         return output
+
+
+class TKEOFrontEnd(StreamingEMGFrontEnd):
+    """Causal three-sample TKEO, followed by the existing envelope smoother."""
+
+    def _reset_signal_state(self) -> None:
+        super()._reset_signal_state()
+        self._history = np.empty((0, 2))
+
+    def _instantaneous_power(self, filtered: np.ndarray) -> np.ndarray:
+        start = 2 - len(self._history)
+        samples = np.concatenate((self._history, filtered))
+        self._history = samples[-2:].copy()
+        energy = np.zeros_like(filtered)
+        # The newest sample completes the triplet centered one sample earlier.
+        energy[start:] = np.maximum(samples[1:-1] ** 2 - samples[:-2] * samples[2:], 0.0)
+        return energy
 
 
 

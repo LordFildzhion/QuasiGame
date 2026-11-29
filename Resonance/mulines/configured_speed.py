@@ -14,7 +14,7 @@ from adaptive_normalizer import (
     RollingNormalizerConfig,
     load_baseline_report,
 )
-from emg_interpreter import FilterConfig
+from emg_interpreter import FilterConfig, TKEOFrontEnd
 from final_emg_interpreter import FinalEMGInterpreter
 from noise_quality import MainsCancellerConfig, SignalQualityConfig
 from contraction_detector import ContractionDetectorSettings, ContractionEventDetector
@@ -79,6 +79,18 @@ class SpeedSettings:
     bridge_port: int
 
     event_detector: ContractionDetectorSettings
+    filter_method: str = "rms"
+    secondary_channel: int = 0
+
+    @property
+    def paired_arm_index(self) -> int:
+        return 0 if self.left_channel else 1
+
+    @property
+    def sensor_channels(self) -> tuple[int, int]:
+        if self.filter_method == "tkeo":
+            return (self.left_channel or self.right_channel, self.secondary_channel)
+        return (self.left_channel, self.right_channel)
 
     @property
     def source_indices(self) -> tuple[int | None, int | None]:
@@ -173,6 +185,8 @@ def read_settings(path: str | Path) -> SpeedSettings:
         right_channel=integer("channels", "right_channel"),
         left_sensor_name=txt("channels", "left_sensor_name"),
         right_sensor_name=txt("channels", "right_sensor_name"),
+        secondary_channel=integer("channels", "secondary_channel", 0),
+        filter_method=txt("filter", "method", "rms").lower(),
         threshold_mode=txt("normalization", "threshold_mode").lower(),
         low_hz=num("filter", "low_hz"),
         high_hz=num("filter", "high_hz"),
@@ -215,6 +229,18 @@ def validate_settings(settings: SpeedSettings) -> None:
         raise ValueError("left_channel and right_channel must differ, unless disabled")
     if s.threshold_mode not in ("baseline", "manual"):
         raise ValueError("normalization.threshold_mode must be baseline or manual")
+    if s.filter_method not in ("rms", "tkeo"):
+        raise ValueError("filter.method must be rms or tkeo")
+    if s.filter_method == "tkeo":
+        if s.left_channel and s.right_channel:
+            raise ValueError("TKEO needs two sensors on one arm: set the other arm's channel to 0")
+        primary, secondary = s.sensor_channels
+        if secondary <= 0 or secondary == primary:
+            raise ValueError("TKEO needs a distinct, positive channels.secondary_channel")
+        if s.threshold_mode != "manual":
+            raise ValueError("TKEO uses its own rest calibration; select normalization.threshold_mode=manual")
+    elif s.secondary_channel:
+        raise ValueError("channels.secondary_channel requires filter.method=tkeo")
     if s.rolling_window_seconds <= 0:
         raise ValueError("normalization.rolling_window_seconds must be > 0")
     if not 1 <= s.bridge_port <= 65535:
@@ -320,6 +346,7 @@ class ConfiguredSpeedProcessor:
         self.settings = settings
         self.baseline_path = Path(baseline_path)
         self.interpreter: FinalEMGInterpreter | None = None
+        self.tkeo: TKEOFrontEnd | None = None
         self.publisher: Any = None
         self.detector: ContractionEventDetector | None = None
         self._bridge_error_reported = False
@@ -332,13 +359,16 @@ class ConfiguredSpeedProcessor:
                 f"Input rate {sampling_rate_hz:g} Hz != speed_configurator.json "
                 f"{s.sampling_rate_hz:g} Hz. No automatic resampling."
             )
-        required = max(s.left_channel, s.right_channel)
+        required = max(s.sensor_channels)
         if channel_count < required:
             raise ValueError(
                 f"Input has {channel_count} channels, settings require channel {required} "
                 "(channels numbered from 1). Check LSL bridge layout."
             )
-        self.interpreter = new_interpreter(s, self.baseline_path)
+        if s.filter_method == "tkeo":
+            self.tkeo = TKEOFrontEnd(s.sampling_rate_hz, make_filter(s))
+        else:
+            self.interpreter = new_interpreter(s, self.baseline_path)
         self.detector = ContractionEventDetector(
             s.sampling_rate_hz,
             settings=s.event_detector,
@@ -353,30 +383,37 @@ class ConfiguredSpeedProcessor:
             from Bridge.emg_game_bridge import GameBridgePublisher
             self.publisher = GameBridgePublisher(host=s.bridge_host, port=s.bridge_port)
         print(
-            "SPEED config: rate={:g}Hz source={}@{} L={} R={} mode={} Bridge={}".format(
+            "SPEED config: rate={:g}Hz source={}@{} L={} R={} filter={} channels={} mode={} Bridge={}".format(
                 s.sampling_rate_hz, s.source_stream, s.source_service,
-                s.left_channel, s.right_channel, s.threshold_mode,
+                s.left_channel, s.right_channel, s.filter_method, s.sensor_channels, s.threshold_mode,
                 "enabled" if s.bridge_enabled else "disabled"), flush=True)
 
     def process(self, matrix: np.ndarray, timestamps_ns: np.ndarray | None):
-        if self.interpreter is None:
+        pulses, _ = self.process_with_envelope(matrix, timestamps_ns)
+        return pulses
+
+    def process_with_envelope(self, matrix: np.ndarray, timestamps_ns: np.ndarray | None):
+        if self.detector is None:
             raise RuntimeError("SPEED not prepared")
         s = self.settings
         raw = np.asarray(matrix, dtype=np.float64)
         if raw.ndim != 2:
             raise ValueError(f"Expected [samples,channels], got {raw.shape}")
-        selected = np.zeros((raw.shape[0], 2), dtype=np.float64)
-        for channel, index in enumerate(s.source_indices):
-            if index is not None:
-                selected[:, channel] = raw[:, index] * s.unit_scale
-        frame = self.interpreter.process_block(selected, timestamps_ns)
-
-        envelope = np.column_stack((frame.left_rms, frame.right_rms))
-
+        if self.tkeo is not None:
+            primary, secondary = s.sensor_channels
+            selected = raw[:, [primary - 1, secondary - 1]] * s.unit_scale
+            sensor_envelopes = self.tkeo.process(selected, timestamps_ns)
+            envelope = np.zeros_like(sensor_envelopes)
+            envelope[:, s.paired_arm_index] = sensor_envelopes.mean(axis=1)
+        else:
+            selected = np.zeros((raw.shape[0], 2), dtype=np.float64)
+            for channel, index in enumerate(s.source_indices):
+                if index is not None:
+                    selected[:, channel] = raw[:, index] * s.unit_scale
+            frame = self.interpreter.process_block(selected, timestamps_ns)
+            envelope = np.column_stack((frame.left_rms, frame.right_rms))
 
         envelope[~np.isfinite(selected).all(axis=1)] = np.nan
-        if self.detector is None:
-            raise RuntimeError("Contraction detector was not prepared")
         events, pulses = self.detector.process(
             envelope,
             timestamps_ns=timestamps_ns,
@@ -400,7 +437,7 @@ class ConfiguredSpeedProcessor:
             )
             print(
                 "QuasiGame contraction detector ready after quiet calibration "
-                f"({self.settings.event_detector.calibration_seconds:g}s); max_noise RMS: {baseline_text}",
+                f"({self.settings.event_detector.calibration_seconds:g}s); max_noise: {baseline_text}",
                 flush=True,
             )
             self._detector_ready_reported = True
@@ -413,7 +450,7 @@ class ConfiguredSpeedProcessor:
                     self._bridge_error_reported = True
 
 
-        return pulses
+        return pulses, envelope
 
 
 def build_configured_speed(settings_path: str | Path, baseline_path: str | Path) -> None:
@@ -425,7 +462,6 @@ def build_configured_speed(settings_path: str | Path, baseline_path: str | Path)
 
     settings = read_settings(settings_path)
     baseline = Path(baseline_path)
-    new_interpreter(settings, baseline)
 
     class _ConfiguredTransform(Processor):
         def __init__(self) -> None:
@@ -447,14 +483,22 @@ def build_configured_speed(settings_path: str | Path, baseline_path: str | Path)
         def online(self, channels: db.Channels):
             if self._output_si is None:
                 raise RuntimeError("Configured SPEED is not prepared")
-            strengths = self._adapter.process(np.asarray(channels), channels.TS)
-            if strengths.ndim != 2 or strengths.shape[1] != 2:
-                raise RuntimeError(f"Expected two contraction-event columns, got {strengths.shape}")
+            pulses, envelope = self._adapter.process_with_envelope(np.asarray(channels), channels.TS)
+            if settings.filter_method == "tkeo":
+                arm = settings.paired_arm_index
+                traces = (envelope[:, arm] * 1e6, pulses[:, arm])
+            else:
+                traces = (pulses[:, 0], pulses[:, 1])
             return tuple(
-                db.Channels(output_si, channels.TS, strengths[:, idx:idx + 1])
-                for idx, output_si in enumerate(self._output_si)
+                db.Channels(output_si, channels.TS, trace[:, None])
+                for output_si, trace in zip(self._output_si, traces)
             )
 
-    left_output, right_output = _ConfiguredTransform().call(resonance.input(0))
-    resonance.createOutput(left_output, "left_contraction_event")
-    resonance.createOutput(right_output, "right_contraction_event")
+    outputs = _ConfiguredTransform().call(resonance.input(0))
+    if settings.filter_method == "tkeo":
+        arm = ("left", "right")[settings.paired_arm_index]
+        names = (f"{arm}_tkeo_envelope_uv", f"{arm}_contraction_event")
+    else:
+        names = ("left_contraction_event", "right_contraction_event")
+    for output, name in zip(outputs, names):
+        resonance.createOutput(output, name)

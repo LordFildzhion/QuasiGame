@@ -20,7 +20,7 @@ from noise_quality import MainsCancellerConfig
 
 class ConfiguredSpeedSettingsTests(unittest.TestCase):
     def setUp(self):
-        self.settings = read_settings(ROOT / "Resonance" / "params" / "speed_configurator.json")
+        self.settings = self.read_custom_json(self.json_config())
 
     def read_custom_json(self, config, encoding="utf-8"):
         with TemporaryDirectory() as directory:
@@ -29,7 +29,10 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
             return read_settings(path)
 
     def json_config(self):
-        return json.loads((ROOT / "Resonance/params/speed_configurator.json").read_text(encoding="utf-8-sig"))
+        config = json.loads((ROOT / "Resonance/params/speed_configurator.json").read_text(encoding="utf-8-sig"))
+        config["filter"].pop("method")
+        config["channels"].pop("secondary_channel")
+        return config
 
     def test_json_preserves_strings_booleans_and_utf8_bom(self):
         config = self.json_config()
@@ -114,11 +117,13 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         self.assertEqual(settings.bridge_port, 8765)
         self.assertEqual(settings.left_channel, 0)
         self.assertEqual(settings.right_channel, 2)
+        self.assertEqual(settings.filter_method, "tkeo")
+        self.assertEqual(settings.sensor_channels, (2, 1))
         self.assertEqual(settings.event_detector.calibration_seconds, 5.0)
         self.assertEqual(settings.event_detector.signal_timeout, 0.3)
 
     def test_legacy_game_section_and_disabled_channel(self):
-        config = json.loads((ROOT / "Resonance/params/speed_configurator.json").read_text(encoding="utf-8-sig"))
+        config = self.json_config()
         config.pop("bridge")
         config["game"] = {"udp_enabled": True, "udp_host": "127.0.0.1", "udp_port": 8765}
         config["channels"]["left_channel"] = 0
@@ -288,7 +293,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         settings_path.with_suffix(".txt").write_text("invalid obsolete configuration", encoding="utf-8")
         if include_json:
-            settings_path.write_text(json.dumps(self.json_config()), encoding="utf-8")
+            settings_path.write_bytes((ROOT / "Resonance/params/speed_configurator.json").read_bytes())
         bootstrap.__file__ = str(root / "python/Lib/site-packages/emg_runtime_bootstrap.py")
         profile = json.loads((ROOT / "Resonance/params/speed_two_hands.json").read_text(encoding="utf-8"))
         code = next(parameter["serialized"] for parameter in profile if parameter["name"] == "code")
@@ -306,7 +311,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
                 exec(compile(code, "speed_two_hands.json:code", "exec"), {})
                 build.assert_called_once_with(root / "params/speed_configurator.json",
                                               root / "calib/emg_baseline.json")
-            self.assertEqual(parsed, [self.settings])
+            self.assertEqual(parsed, [read_settings(root / "params/speed_configurator.json")])
 
     def test_shipped_profile_does_not_fall_back_to_txt_without_json(self):
         with TemporaryDirectory() as directory:

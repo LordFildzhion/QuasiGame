@@ -48,12 +48,13 @@ def main():
         elapsed = time.perf_counter() - start
     activity = np.concatenate(outputs)
     np.savez_compressed(args.output, activity=activity)
+    channels = getattr(settings, "sensor_channels", (settings.left_channel, settings.right_channel))
     summary = dict(samples=len(data), channels=data.shape[1], sampling_rate=rate, stream=stream,
                    duration_seconds=float(timestamps[-1] / 1e9), elapsed_seconds=elapsed,
                    input_nonfinite=int(np.count_nonzero(~np.isfinite(data))),
                    output_nonfinite=int(np.count_nonzero(~np.isfinite(activity))),
-                   selected_channels=[settings.left_channel, settings.right_channel],
-                   selected_labels=[labels[ch - 1] if ch else None for ch in (settings.left_channel, settings.right_channel)],
+                   selected_channels=list(channels),
+                   selected_labels=[labels[ch - 1] if ch else None for ch in channels],
                    events=captured.events)
     args.output.with_suffix(".json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({key: value if key != "events" else len(value) for key, value in summary.items()}, indent=2))
