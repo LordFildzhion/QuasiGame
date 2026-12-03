@@ -95,6 +95,7 @@ class LiveSpeedAdapterTests(unittest.TestCase):
             "min_off_ms": "60",
             "refractory_ms": "100",
             "recalibrate_counter": "0",
+            "output_stage": "envelope",
         }
         values.update({key: str(value) for key, value in overrides.items()})
         parser = configparser.ConfigParser()
@@ -124,23 +125,28 @@ class LiveSpeedAdapterTests(unittest.TestCase):
         self.assertIsNotNone(runtime.pipeline)
         self.assertEqual(runtime.pipeline.filtering.config.low_hz, 20.0)
         values = runtime.process(self.block(0))
-        self.assertEqual(values["raw"].shape, (100, 4))
+        self.assertEqual(values.shape, (100, 4))
 
-    def test_adapter_returns_all_resonance_preview_stream_arrays(self):
+    def test_adapter_returns_one_selected_resonance_output(self):
         runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
         values = runtime.process(self.block(0))
 
-        expected = {
-            "raw", "common_mode", "filtered", "tkeo", "rectified",
-            "envelope", "detector", "threshold_high", "threshold_low",
-            "hand_active",
-        }
-        self.assertEqual(set(values), expected)
-        for key in expected - {"hand_active"}:
-            self.assertEqual(values[key].shape, (100, 4), key)
-        self.assertEqual(values["hand_active"].shape, (100, 2))
-        np.testing.assert_allclose(values["common_mode"], values["raw"])
-        np.testing.assert_array_equal(values["raw"][:, 2:], np.zeros((100, 2)))
+        self.assertEqual(values.shape, (100, 4))
+        self.assertTrue(np.isfinite(values).all())
+        self.assertTrue(np.all(values >= 0.0))
+        np.testing.assert_array_equal(values[:, 2:], np.zeros((100, 2)))
+
+    def test_changing_output_stage_does_not_rebuild_processing_pipeline(self):
+        runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
+        original_pipeline = runtime.pipeline
+        self.write_settings(output_stage="raw")
+        runtime.reload(force=True)
+
+        self.assertIs(runtime.pipeline, original_pipeline)
+        self.assertEqual(runtime.output_stage, "raw")
+        values = runtime.process(self.block(0))
+        self.assertEqual(values.shape, (100, 4))
+        self.assertTrue(np.any(values[:, 0] < 0.0))
 
     def test_recalibration_setting_resets_detector_without_rebuilding_pipeline(self):
         runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
