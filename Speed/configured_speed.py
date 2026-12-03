@@ -484,9 +484,9 @@ class ConfiguredSpeedProcessor:
         if s.interchannel_cancellation_enabled:
             # Each muscle channel is an adaptive reference for the other.
             # This targets components shared across the two independent EMG placements.
-            selected = self.cardiac_canceller.process(selected, selected[:, ::-1].copy())
+            selected = self.common_mode_canceller.process(selected, selected[:, ::-1].copy())
         else:
-            self.cardiac_canceller.reset()
+            self.common_mode_canceller.reset()
         self.last_common_mode_samples = selected.copy()
         frame = self.interpreter.process_block(selected, timestamps_ns)
 
@@ -538,7 +538,7 @@ class ConfiguredSpeedProcessor:
         if self.display_mode == "raw":
             debug_signal = raw_stage
         elif self.display_mode in ("interchannel_cancelled", "common_mode_cancelled"):
-            debug_signal = self.last_cardiac_cancelled_samples
+            debug_signal = self.last_common_mode_samples
         elif self.display_mode == "filtered":
             debug_signal = filtered_stage
         elif self.display_mode == "tkeo":
