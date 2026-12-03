@@ -19,12 +19,14 @@ if not exist "%SPEED_ROOT%\params\speed_two_hands.json" (
   exit /b 1
 )
 start "SPEED EMG" "%PROJECT_ROOT%Start_SPEED_Internal.bat"
+start "Resonance Configurator" "%SPEED_ROOT%\configurator.bat"
 set "PYTHONHOME="
 set "PYTHONPATH=%PROJECT_ROOT%"
 set "PYTHONNOUSERSITE="
 start "QuasiGame" /D "%PROJECT_ROOT%" "%GAME_PY%" -m Integration.run_game
 
 echo.
-echo SPEED and QuasiGame opened.
-echo Connect the native LSL source in Resonance, select it in SPEED, then click Prepare and Start.
-echo The first 5 seconds measure the maximum resting EMG noise; keep both hands relaxed.
+echo SPEED, Resonance Configurator and QuasiGame opened.
+echo In Resonance, connect/start NVX136_Data and select the SPEED service.
+echo Use the SPEED Pipeline panel to configure channels, stages and the two preview graphs.
+echo Keep both hands relaxed during the initial 1-second detector baseline.
