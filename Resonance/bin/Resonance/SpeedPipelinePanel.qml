@@ -23,7 +23,6 @@ Item {
         const separator = executablePath.lastIndexOf("/")
         if (separator < 0 || !/^[A-Za-z]:\//.test(executablePath))
             return ""
-            return ""
         const executableDirectory = executablePath.substring(0, separator)
         return "file:///" + encodeURI(
             executableDirectory + "/../../Speed/config/pipeline_settings.ini")
