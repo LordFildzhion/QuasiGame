@@ -120,7 +120,7 @@ def _read_config(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"Missing {section} object in {path}")
     if not ("bridge" in cfg or "game" in cfg):
         raise ValueError(f"Missing bridge object in {path}")
-    for section in ("source", "channels", "filter", "normalization", "bridge", "game", "event_detection"):
+    for section in ("source", "channels", "filter", "normalization", "bridge", "game", "event_detection", "diagnostics"):
         if section in cfg and not isinstance(cfg[section], dict):
             raise ValueError(f"{section} must be a JSON object in {path}")
     return cfg
