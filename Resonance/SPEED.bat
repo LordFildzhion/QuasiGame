@@ -13,7 +13,7 @@ call "%ROOT%env.bat"
 if errorlevel 1 exit /b 1
 if exist "%ROOT%python\python.exe" (
     rem Keep a console visible so startup/import errors are not silently hidden.
-    start "SPEED realtime control (diagnostics)" "%ROOT%python\python.exe" "%ROOT%mulines\speed_gui.py" --root "%ROOT%"
+    start "SPEED realtime control" cmd /k "cd /d ""%ROOT%"" && call env.bat && python\python.exe mulines\speed_gui.py --root ."
 ) else (
     echo Bundled Python not found; realtime control GUI was not started.
     pause
