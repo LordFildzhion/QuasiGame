@@ -187,9 +187,12 @@ Item {
             GroupBox {
                 title: "Входные каналы"
                 Layout.fillWidth: true
-                GridLayout {
-                    anchors.fill: parent
-                    columns: 3
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 3
                     Label { text: "Рука" }
                     Label { text: "Сгибатель" }
                     Label { text: "Разгибатель" }
@@ -240,10 +243,12 @@ Item {
                         ToolTip.text: "Единицы амплитуды входного потока. SPEED переводит значения в вольты перед обработкой."
                     }
                 }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "Частота дискретизации берётся из подключённого потока Resonance автоматически."
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: "Частота дискретизации берётся из подключённого потока Resonance автоматически."
+                    }
                 }
             }
 
@@ -251,7 +256,8 @@ Item {
                 title: "Этапы"
                 Layout.fillWidth: true
                 ColumnLayout {
-                    anchors.fill: parent
+                    Layout.fillWidth: true
+                    spacing: 6
                     CheckBox {
                         id: commonModeEnabled
                         text: "Подавление общего компонента (пока недоступно)"
@@ -291,7 +297,7 @@ Item {
                 title: "Параметры фильтра"
                 Layout.fillWidth: true
                 GridLayout {
-                    anchors.fill: parent
+                    Layout.fillWidth: true
                     columns: 2
                     Label { text: "Нижняя частота, Гц" }
                     TextField {
@@ -340,7 +346,7 @@ Item {
                 title: "Параметры огибающей"
                 Layout.fillWidth: true
                 GridLayout {
-                    anchors.fill: parent
+                    Layout.fillWidth: true
                     columns: 2
                     Label { text: "Срез НЧ, Гц" }
                     TextField {
@@ -372,7 +378,7 @@ Item {
                 title: "Параметры детектора"
                 Layout.fillWidth: true
                 GridLayout {
-                    anchors.fill: parent
+                    Layout.fillWidth: true
                     columns: 2
                     Label { text: "Калибровка покоя, с" }
                     TextField {
@@ -437,7 +443,8 @@ Item {
                 title: "Единственный выход SPEED"
                 Layout.fillWidth: true
                 ColumnLayout {
-                    anchors.fill: parent
+                    Layout.fillWidth: true
+                    spacing: 6
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
@@ -463,11 +470,16 @@ Item {
                     }
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 6
                         Button {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: "Открыть SPEED_signal в графике 1"
                             onClicked: root.previewRequested(1, "SPEED_signal")
                         }
                         Button {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: "Открыть SPEED_signal в графике 2"
                             onClicked: root.previewRequested(2, "SPEED_signal")
                         }
