@@ -17,9 +17,8 @@
   },
   "notes": {
     "channel_numbering": "1-based input channel numbers; 0 means disabled",
-    "acquisition": "pipeline_gui.py connects directly to the named LSL stream using pylsl",
     "stage1": "common-component suppression is intentionally bypassed until a clean implementation is independently validated",
-    "game_output": "the lab previews and validates the new pipeline; it does not publish game events to Bridge or replace the legacy runtime"
+    "integration": "Resonance owns acquisition, LSL connection, GUI and signal preview; this config controls the independent processing pipeline"
   },
   "stages": {
     "common_mode": {
