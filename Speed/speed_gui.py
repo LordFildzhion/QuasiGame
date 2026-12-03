@@ -17,9 +17,9 @@ class SpeedControlWindow(QWidget):
     def __init__(self, project_root: Path) -> None:
         super().__init__()
         self.project_root = project_root
-        self.config_path = project_root / "params" / "speed_configurator.json"
-        self.control_path = project_root / "params" / "speed_runtime_control.json"
-        self.status_path = project_root / "params" / "speed_runtime_status.json"
+        self.config_path = project_root / "Speed" / "config" / "speed_configurator.json"
+        self.control_path = project_root / "Speed" / "params" / "speed_runtime_control.json"
+        self.status_path = project_root / "Speed" / "params" / "speed_runtime_status.json"
         self.recalibration = 0
         self.fields: dict[str, QLineEdit] = {}
 
