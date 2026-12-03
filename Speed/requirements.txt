@@ -2,3 +2,5 @@ numpy>=1.26,<3
 scipy>=1.11,<2
 h5py>=3.10,<4
 matplotlib>=3.8,<4
+PyQt5>=5.15,<6
+pylsl>=1.16,<2
