@@ -2,11 +2,34 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtCore
+import QtQuick.Window
 
-GroupBox {
+Item {
     id: root
-    title: "SPEED — обработка ЭМГ"
+    implicitWidth: 250
+    implicitHeight: 44
     signal previewRequested(int viewerIndex, string streamName)
+
+    ToolButton {
+        anchors.fill: parent
+        text: "⚙  Настройки обработки ЭМГ (SPEED)…"
+        onClicked: {
+            settingsWindow.show()
+            settingsWindow.raise()
+            settingsWindow.requestActivate()
+        }
+    }
+
+    Window {
+        id: settingsWindow
+        title: "SPEED — обработка ЭМГ"
+        width: 680
+        height: 860
+        minimumWidth: 560
+        minimumHeight: 620
+        visible: false
+        modality: Qt.NonModal
+        flags: Qt.Window
 
     Settings {
         id: settings
@@ -113,6 +136,7 @@ GroupBox {
     ScrollView {
         id: scroll
         anchors.fill: parent
+        anchors.margins: 12
         clip: true
 
         ColumnLayout {
@@ -421,5 +445,6 @@ GroupBox {
                 text: "Настройки SPEED. Выбери один этап для SPEED_signal и нажми «Применить настройки»."
             }
         }
+    }
     }
 }
