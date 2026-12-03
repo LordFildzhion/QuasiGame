@@ -10,8 +10,6 @@
     "right_channel": 67,
     "left_sensor_name": "flexor",
     "right_sensor_name": "extensor",
-    "left_wrist_channel": 0,
-    "right_wrist_channel": 0
   },
   "filter": {
     "low_hz": 20,

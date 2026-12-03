@@ -18,7 +18,7 @@ from emg_interpreter import FilterConfig
 from final_emg_interpreter import FinalEMGInterpreter
 from noise_quality import MainsCancellerConfig, SignalQualityConfig, NoiseSuppressor, SignalQualityMonitor
 from contraction_detector import ContractionDetectorSettings, ContractionEventDetector
-from cardiac_canceller import AdaptiveReferenceCanceller
+from common_mode import CommonModeCanceller
 
 
 @dataclass(frozen=True)
@@ -80,8 +80,6 @@ class SpeedSettings:
     bridge_port: int
 
     event_detector: ContractionDetectorSettings
-    left_wrist_channel: int = 0
-    right_wrist_channel: int = 0
     interchannel_cancellation_enabled: bool = False
     tkeo_enabled: bool = False
     display_mode: str = "pulses"
@@ -192,8 +190,6 @@ def read_settings(path: str | Path) -> SpeedSettings:
         bridge_enabled=boolean(bridge_section, "enabled" if bridge_section == "bridge" else "udp_enabled"),
         bridge_host=txt(bridge_section, "host" if bridge_section == "bridge" else "udp_host", legacy.get("udp_host", "127.0.0.1")),
         bridge_port=integer(bridge_section, "port" if bridge_section == "bridge" else "udp_port", legacy.get("udp_port", 8765)),
-        left_wrist_channel=integer("channels", "left_wrist_channel", 0),
-        right_wrist_channel=integer("channels", "right_wrist_channel", 0),
         interchannel_cancellation_enabled=(
             boolean("artifact_cancellation", "interchannel_enabled")
             if "interchannel_enabled" in cfg.get("artifact_cancellation", {})
@@ -229,15 +225,7 @@ def validate_settings(settings: SpeedSettings) -> None:
         raise ValueError("At least one signal channel must be enabled")
     if s.left_channel != 0 and s.left_channel == s.right_channel:
         raise ValueError("left_channel and right_channel must differ, unless disabled")
-    for name, channel in (("left_wrist_channel", s.left_wrist_channel), ("right_wrist_channel", s.right_wrist_channel)):
-        if channel < 0:
-            raise ValueError(f"channels.{name} must be positive or zero when disabled")
-    active_channels = [channel for channel in (
-        s.left_channel, s.right_channel, s.left_wrist_channel, s.right_wrist_channel
-    ) if channel]
-    if len(active_channels) != len(set(active_channels)):
-        raise ValueError("Finger and wrist sensor channels must be distinct")
-    if s.display_mode not in ("pulses", "raw", "filtered", "tkeo", "envelope", "interchannel_cancelled", "cardiac_cancelled"):
+    if s.display_mode not in ("pulses", "raw", "filtered", "tkeo", "envelope", "interchannel_cancelled", "common_mode_cancelled"):
         raise ValueError("diagnostics.default_output must be pulses, filtered, tkeo, envelope or interchannel_cancelled")
     if s.threshold_mode not in ("baseline", "manual"):
         raise ValueError("normalization.threshold_mode must be baseline or manual")
@@ -356,8 +344,8 @@ class ConfiguredSpeedProcessor:
         self._runtime_recalibration = 0
         self._status_path = self._runtime_path.with_name("speed_runtime_status.json")
         self._last_status_write = 0.0
-        self.last_cardiac_cancelled_samples = np.empty((0, 2), dtype=np.float64)
-        self.cardiac_canceller = AdaptiveReferenceCanceller(settings.sampling_rate_hz)
+        self.last_common_mode_samples = np.empty((0, 2), dtype=np.float64)
+        self.common_mode_canceller = CommonModeCanceller(settings.sampling_rate_hz)
         self.display_mode = settings.display_mode
 
     def prepare(self, sampling_rate_hz: float, channel_count: int) -> None:
@@ -422,8 +410,6 @@ class ConfiguredSpeedProcessor:
                 attack_ms=float(filt.get("attack_ms", s.attack_ms)),
                 release_ms=float(filt.get("release_ms", s.release_ms)),
                 tkeo_enabled=bool(filt.get("tkeo_enabled", s.tkeo_enabled)),
-                left_wrist_channel=int(channels.get("left_wrist_channel", s.left_wrist_channel)),
-                right_wrist_channel=int(channels.get("right_wrist_channel", s.right_wrist_channel)),
                 interchannel_cancellation_enabled=bool(artifact.get("interchannel_enabled", artifact.get("cardiac_enabled", s.interchannel_cancellation_enabled))),
                 display_mode=str(control.get("display_mode", s.display_mode)),
             )
@@ -432,7 +418,7 @@ class ConfiguredSpeedProcessor:
             if channel_count < required:
                 raise ValueError(f"runtime mapping requires channel {required}, input has {channel_count}")
             filter_changed = make_filter(updated) != make_filter(s)
-            cardiac_changed = updated.interchannel_cancellation_enabled != s.interchannel_cancellation_enabled
+            common_mode_changed = updated.interchannel_cancellation_enabled != s.interchannel_cancellation_enabled
             self.settings = updated
             self.display_mode = updated.display_mode
             if filter_changed and self.interpreter is not None:

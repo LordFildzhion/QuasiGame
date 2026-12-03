@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 
-class AdaptiveReferenceCanceller:
+class CommonModeCanceller:
     """Symmetric two-channel NLMS canceller for components shared by independent EMG channels."""
 
     def __init__(
