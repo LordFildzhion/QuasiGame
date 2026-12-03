@@ -53,13 +53,31 @@ class LivePipelineTests(unittest.TestCase):
         expected = {
             "raw", "common_mode", "filtered", "tkeo",
             "rectified", "envelope", "detector",
-            "threshold_high", "threshold_low", "hand_active",
+            "threshold_high", "threshold_low", "hand_active", "hand_strength",
         }
         self.assertEqual(set(result.right), expected)
         self.assertEqual(result.right["filtered"].shape, (n, 2))
+        self.assertEqual(result.right["hand_strength"].shape, (n, 2))
+        np.testing.assert_allclose(result.right["hand_strength"][:, 0],
+                                   result.right["hand_strength"][:, 1])
         self.assertEqual(result.left["raw"].shape, (n, 2))
         np.testing.assert_allclose(result.right["common_mode"], result.right["raw"])
         np.testing.assert_array_equal(result.left["raw"], np.zeros((n, 2)))
+
+    def test_nlms_common_mode_can_be_enabled_per_hand(self):
+        cfg = config()
+        cfg["stages"]["common_mode"] = {"enabled": True}
+        pipeline = LiveEmgPipeline(cfg)
+        n = 100
+        t = np.arange(n) / 500
+        samples = np.column_stack((
+            1e-3 * np.sin(2 * np.pi * 80 * t),
+            8e-4 * np.sin(2 * np.pi * 80 * t + 0.1),
+        ))
+        timestamps = np.arange(n, dtype=np.int64) * 2_000_000
+        result = pipeline.process(samples, timestamps, 500)
+        self.assertTrue(np.isfinite(result.right["common_mode"]).all())
+        self.assertFalse(np.allclose(result.right["common_mode"], result.right["raw"]))
 
     def test_recalibration_resets_detector_baseline_only(self):
         pipeline = LiveEmgPipeline(config())

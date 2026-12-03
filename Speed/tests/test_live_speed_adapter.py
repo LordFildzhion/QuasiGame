@@ -96,6 +96,10 @@ class LiveSpeedAdapterTests(unittest.TestCase):
             "refractory_ms": "100",
             "recalibrate_counter": "0",
             "output_stage": "envelope",
+            "common_mode_enabled": "false",
+            "common_mode_filter_length_ms": "120",
+            "common_mode_adaptation_rate": "0.015",
+            "common_mode_reference_mean_seconds": "0.5",
         }
         values.update({key: str(value) for key, value in overrides.items()})
         parser = configparser.ConfigParser()
@@ -135,6 +139,22 @@ class LiveSpeedAdapterTests(unittest.TestCase):
         self.assertTrue(np.isfinite(values).all())
         self.assertTrue(np.all(values >= 0.0))
         np.testing.assert_array_equal(values[:, 2:], np.zeros((100, 2)))
+
+    def test_hand_strength_is_a_fixed_four_channel_analog_output(self):
+        runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
+        self.write_settings(output_stage="hand_strength")
+        runtime.reload(force=True)
+        values = runtime.process(self.block(0))
+        self.assertEqual(values.shape, (100, 4))
+        self.assertTrue(np.isfinite(values).all())
+        np.testing.assert_allclose(values[:, 0], values[:, 1])
+        np.testing.assert_array_equal(values[:, 2:], np.zeros((100, 2)))
+
+    def test_common_mode_setting_rebuilds_pipeline_and_enables_nlms(self):
+        runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
+        self.write_settings(common_mode_enabled="true")
+        runtime.reload(force=True)
+        self.assertTrue(runtime.pipeline.common_mode.enabled)
 
     def test_changing_output_stage_does_not_rebuild_processing_pipeline(self):
         runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
