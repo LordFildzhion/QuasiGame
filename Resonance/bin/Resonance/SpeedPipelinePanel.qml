@@ -9,6 +9,7 @@ Item {
     implicitWidth: 250
     implicitHeight: 44
     signal previewRequested(int viewerIndex, string streamName)
+    readonly property url settingsFileUrl: Qt.resolvedUrl("../../../Speed/config/pipeline_settings.ini")
 
     ToolButton {
         anchors.fill: parent
@@ -37,7 +38,7 @@ Item {
 
     Settings {
         id: settings
-        location: Qt.resolvedUrl("../../../Speed/config/pipeline_settings.ini")
+        location: root.settingsFileUrl
         category: "pipeline"
     }
 
@@ -59,6 +60,7 @@ Item {
         // Refresh QSettings from disk before populating the controls. This is
         // important because SPEED and the panel both access the same INI file.
         settings.sync()
+        console.log("SPEED panel: settings location =", settings.location.toString())
         const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector", "hand_strength"]
         const selectedStage = String(settings.value("output_stage", "envelope"))
         outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
@@ -96,6 +98,15 @@ Item {
         minOnMs.text = String(settings.value("min_on_ms", "25"))
         minOffMs.text = String(settings.value("min_off_ms", "60"))
         refractoryMs.text = String(settings.value("refractory_ms", "100"))
+
+        const loadedRightFlexor = String(settings.value("right_flexor", "<missing>"))
+        const loadedRightExtensor = String(settings.value("right_extensor", "<missing>"))
+        const loadedStage = String(settings.value("output_stage", "<missing>"))
+        statusLabel.text = "Прочитано из " + settings.location.toString()
+                + " | правая рука: " + loadedRightFlexor + "/" + loadedRightExtensor
+                + " | выход: " + loadedStage
+        console.log("SPEED panel: loaded values right =", loadedRightFlexor, loadedRightExtensor,
+                    "output_stage =", loadedStage)
     }
 
     function saveSettings() {
@@ -570,7 +581,7 @@ Item {
                 id: statusLabel
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Настройки загружены из Speed/config/pipeline_settings.ini. После изменения нажми «Сохранить настройки»."
+                text: "Ожидание чтения Speed/config/pipeline_settings.ini…"
             }
         }
     }
