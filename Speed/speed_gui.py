@@ -87,7 +87,7 @@ class SpeedControlWindow(QWidget):
         self.common_mode_toggle.setChecked(bool(
             artifact.get("interchannel_enabled", False)
         ))
-        artifact_layout.addWidget(self.cardiac_cancel)
+        artifact_layout.addWidget(self.common_mode_toggle)
         artifact_note = QLabel(
             "Сгибатель и разгибатель используются как взаимные опорные сигналы. "
             "Алгоритм пытается подавить общую коррелированную составляющую; "
@@ -187,7 +187,7 @@ class SpeedControlWindow(QWidget):
                 },
                 "channels": {},
                 "artifact_cancellation": {
-                    "interchannel_enabled": self.cardiac_cancel.isChecked(),
+                    "interchannel_enabled": self.common_mode_toggle.isChecked(),
                 },
                 "recalibrate": self.recalibration,
                 "display_mode": self.output_mode.currentData(),
