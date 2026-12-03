@@ -160,7 +160,8 @@ class AdaptiveMainsCanceller:
             if timestamps.size != values.shape[0]:
                 raise ValueError("Число временных меток не совпадает с числом отсчётов")
 
-        cleaned = np.zeros_like(values)
+        # Preserve actual input samples; timestamp anomalies must not become synthetic zeros.
+        cleaned = values.copy()
         frequencies = np.full(values.shape[0], self._frequency_hz, dtype=np.float64)
         fractions = np.zeros(values.shape[0], dtype=np.float64)
         enabled = np.zeros(values.shape[0], dtype=bool)
@@ -175,8 +176,8 @@ class AdaptiveMainsCanceller:
 
             if timestamps is not None and self._last_timestamp_ns is not None:
                 delta = int(timestamps[index]) - self._last_timestamp_ns
-                if delta <= 0:
-                    continue
+                # Keep the EMG sample even when the acquisition clock repeats.
+                # Only a positive, large delta represents a real stream gap.
                 if delta > self._gap_limit_ns:
                     self._reset_after_gap()
                     self._last_timestamp_ns = None
@@ -217,7 +218,10 @@ class AdaptiveMainsCanceller:
             fractions[index] = self._narrowband_fraction
             enabled[index] = self._enabled
             if timestamps is not None:
-                self._last_timestamp_ns = int(timestamps[index])
+                candidate_timestamp = int(timestamps[index])
+                if (self._last_timestamp_ns is None
+                        or candidate_timestamp > self._last_timestamp_ns):
+                    self._last_timestamp_ns = candidate_timestamp
 
         return MainsCancellationFrame(cleaned, frequencies, fractions, enabled)
 
