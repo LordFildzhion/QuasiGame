@@ -176,7 +176,6 @@ class AdaptiveMainsCanceller:
             if timestamps is not None and self._last_timestamp_ns is not None:
                 delta = int(timestamps[index]) - self._last_timestamp_ns
                 if delta <= 0:
-                    cleaned[index] = np.nan
                     continue
                 if delta > self._gap_limit_ns:
                     self._reset_after_gap()
