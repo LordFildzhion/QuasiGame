@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from pipeline import InputLayout, InputRouter, SensorPair, layout_from_dict
+from Speed.pipeline import InputLayout, InputRouter, SensorPair, layout_from_dict
 
 
 class InputRouterTests(unittest.TestCase):
