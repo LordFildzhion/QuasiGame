@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 
 import numpy as np
@@ -40,6 +40,7 @@ class _ChannelState:
     max_signal_value: float = 0.0
     quiet_samples: int = 0
     last_above_ns: int | None = None
+    calibration_values: list[float] = field(default_factory=list)
 
     def cancel_signal(self) -> None:
         self.signal_value = 0.0
@@ -132,14 +133,24 @@ class ContractionEventDetector:
                     if not state.ready:
                         state.calibration_samples = 0
                         state.max_noise = 0.0
+                        state.calibration_values.clear()
                     continue
                 value = float(values[row, channel])
                 if not state.ready:
-                    state.max_noise = max(state.max_noise, value)
+                    state.calibration_values.append(value)
                     state.calibration_samples += 1
-                    state.ready = state.calibration_samples >= self._calibration_samples
+                    if state.calibration_samples >= self._calibration_samples:
+                        calibration = np.asarray(state.calibration_values, dtype=np.float64)
+                        baseline = float(np.median(calibration))
+                        mad = float(np.median(np.abs(calibration - baseline)))
+                        robust_sigma = 1.4826 * mad
+                        q95 = float(np.percentile(calibration, 95.0))
+                        state.max_noise = max(q95, baseline + 3.0 * robust_sigma)
+                        state.calibration_values.clear()
+                        state.ready = True
                     continue
-                if value > state.max_noise:
+                threshold = state.max_noise if state.signal_value == 0.0 else 0.75 * state.max_noise
+                if value > threshold:
                     state.signal_value = max(state.signal_value, value)
                     state.max_signal_value = max(state.max_signal_value, value)
                     state.quiet_samples = 0
