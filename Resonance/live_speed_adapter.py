@@ -75,10 +75,17 @@ def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float
     common_mode = stages.setdefault("common_mode", {})
     common_mode.update({
         "enabled": get_bool("common_mode_enabled", bool(common_mode.get("enabled", False))),
+        "algorithm": values.get("common_mode_algorithm", common_mode.get("algorithm", "car")).strip().lower(),
+        "car_strength": get_float("common_mode_car_strength", float(common_mode.get("car_strength", 0.5))),
         "filter_length_ms": get_float("common_mode_filter_length_ms", float(common_mode.get("filter_length_ms", 120.0))),
         "adaptation_rate": get_float("common_mode_adaptation_rate", float(common_mode.get("adaptation_rate", 0.015))),
         "reference_mean_seconds": get_float("common_mode_reference_mean_seconds", float(common_mode.get("reference_mean_seconds", 0.5))),
     })
+
+    if common_mode["algorithm"] not in ("car", "nlms"):
+        raise ValueError("common_mode_algorithm must be 'car' or 'nlms'")
+    if not 0.0 <= common_mode["car_strength"] <= 1.0:
+        raise ValueError("common_mode_car_strength must be between 0 and 1")
 
     filtering = stages.setdefault("filtering", {})
     filtering.update({

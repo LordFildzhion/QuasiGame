@@ -54,6 +54,9 @@ Item {
             String(settings.value("input_units", "V"))))
 
         commonModeEnabled.checked = Boolean(settings.value("common_mode_enabled", false))
+        commonModeAlgorithm.currentIndex = Math.max(0, ["car", "nlms"].indexOf(
+            String(settings.value("common_mode_algorithm", "car"))))
+        commonModeCarStrength.text = String(settings.value("common_mode_car_strength", "0.5"))
         filteringEnabled.checked = Boolean(settings.value("filtering_enabled", true))
         filterLowHz.text = String(settings.value("filter_low_hz", "20"))
         filterHighHz.text = String(settings.value("filter_high_hz", "200"))
@@ -104,7 +107,7 @@ Item {
 
         const numericFields = [
             filterLowHz, filterHighHz, notchHz, notchQ, filterOrder,
-            envelopeCutoffHz, envelopeOrder, baselineSeconds, onsetSigma,
+            commonModeCarStrength, envelopeCutoffHz, envelopeOrder, baselineSeconds, onsetSigma,
             offsetSigma, minThresholdV2, minOnMs, minOffMs, refractoryMs
         ]
         for (let i = 0; i < numericFields.length; ++i) {
@@ -123,7 +126,14 @@ Item {
         settings.setValue("left_extensor", Number(leftExtensor.text))
         settings.setValue("input_units", inputUnits.currentText)
 
+        const carStrength = Number(commonModeCarStrength.text)
+        if (carStrength < 0 || carStrength > 1) {
+            statusLabel.text = "Не сохранено: сила CAR должна быть в диапазоне от 0 до 1."
+            return false
+        }
         settings.setValue("common_mode_enabled", commonModeEnabled.checked)
+        settings.setValue("common_mode_algorithm", commonModeAlgorithm.currentValue)
+        settings.setValue("common_mode_car_strength", carStrength)
         settings.setValue("filtering_enabled", filteringEnabled.checked)
         settings.setValue("filter_low_hz", Number(filterLowHz.text))
         settings.setValue("filter_high_hz", Number(filterHighHz.text))
@@ -260,9 +270,30 @@ Item {
                     Layout.fillWidth: true
                     CheckBox {
                         id: commonModeEnabled
-                        text: "Экспериментальное подавление общего компонента (NLMS)"
+                        text: "Подавление общей составляющей"
                         ToolTip.visible: hovered
-                        ToolTip.text: "Включает экспериментальный адаптивный NLMS: сгибатель и разгибатель каждой руки используются как взаимные опорные сигналы. Может подавлять и полезную коррелированную активность; сравнивай графики с включённым и выключенным режимом."
+                        ToolTip.text: "Включает выбранный ниже алгоритм подавления общей составляющей отдельно для каждой руки."
+                    }
+                    Label { text: "Алгоритм подавления" }
+                    ComboBox {
+                        id: commonModeAlgorithm
+                        Layout.fillWidth: true
+                        textRole: "label"
+                        valueRole: "value"
+                        model: [
+                            { label: "CAR — среднее двух каналов", value: "car" },
+                            { label: "NLMS — адаптивный фильтр", value: "nlms" }
+                        ]
+                        ToolTip.visible: hovered
+                        ToolTip.text: "CAR вычитает общую синфазную часть двух электродов. NLMS использует соседний канал как адаптивную опору."
+                    }
+                    Label { text: "Сила CAR (0–1)" }
+                    TextField {
+                        id: commonModeCarStrength
+                        text: "0.5"
+                        Layout.fillWidth: true
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Доля среднего сигнала, вычитаемая из каждого канала. 0 — без вычитания; 1 — полное вычитание среднего. Используется только CAR."
                     }
                     CheckBox {
                         id: filteringEnabled
@@ -496,7 +527,7 @@ Item {
                 id: statusLabel
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Настройки SPEED. Сравни NLMS вкл./выкл. Выбери «Сила руки» для аналогового выхода, затем нажми «Применить настройки»."
+                text: "Настройки SPEED. Начни с CAR и силы 0.5; NLMS оставлен для сравнения. Выбери «Сила руки» для аналогового выхода."
             }
         }
     }

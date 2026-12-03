@@ -17,12 +17,14 @@
   },
   "notes": {
     "channel_numbering": "1-based input channel numbers; 0 means disabled",
-    "stage1": "experimental per-hand NLMS common-component suppression; disabled by default",
+    "stage1": "selectable common-average reference (CAR) or experimental per-hand NLMS; disabled by default",
     "integration": "Resonance owns acquisition, LSL connection, GUI and signal preview; this config controls the independent processing pipeline"
   },
   "stages": {
     "common_mode": {
       "enabled": false,
+      "algorithm": "car",
+      "car_strength": 0.5,
       "filter_length_ms": 120,
       "adaptation_rate": 0.015,
       "reference_mean_seconds": 0.5

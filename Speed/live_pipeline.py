@@ -60,6 +60,8 @@ class LiveEmgPipeline:
         self.common_mode = PerHandCommonModeStage(
             self.sampling_rate_hz,
             enabled=bool(cm.get("enabled", False)),
+            algorithm=str(cm.get("algorithm", "car")),
+            car_strength=float(cm.get("car_strength", 0.5)),
             filter_length_ms=float(cm.get("filter_length_ms", 120.0)),
             adaptation_rate=float(cm.get("adaptation_rate", 0.015)),
             reference_mean_seconds=float(cm.get("reference_mean_seconds", 0.5)),

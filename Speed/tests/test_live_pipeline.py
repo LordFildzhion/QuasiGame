@@ -75,6 +75,22 @@ class LivePipelineTests(unittest.TestCase):
         np.testing.assert_allclose(strength, [0.0, 0.2, 0.8, 0.8, 0.0])
         self.assertAlmostEqual(peak, 0.0)
 
+    def test_car_removes_configurable_shared_component_and_preserves_difference(self):
+        from Speed.common_mode_stage import PerHandCommonModeStage
+        from Speed.pipeline import HandInput, InputFrame
+
+        stage = PerHandCommonModeStage(500, enabled=True, algorithm="car", car_strength=1.0)
+        common = np.array([1.0, 2.0, 3.0])
+        differential = np.array([0.1, 0.2, 0.3])
+        samples = np.column_stack((common + differential, common - differential))
+        hand = HandInput(samples_v=samples, enabled=True)
+        disabled = HandInput(samples_v=np.zeros((3, 2)), enabled=False)
+        frame = InputFrame(timestamps_ns=np.arange(3, dtype=np.int64),
+                           right=hand, left=disabled, sampling_rate_hz=500.0)
+        result = stage.process(frame)
+        np.testing.assert_allclose(result.right.common_mode_cancelled_v[:, 0], differential)
+        np.testing.assert_allclose(result.right.common_mode_cancelled_v[:, 1], -differential)
+
     def test_nlms_common_mode_can_be_enabled_per_hand(self):
         cfg = config()
         cfg["stages"]["common_mode"] = {"enabled": True}

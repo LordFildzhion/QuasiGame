@@ -39,9 +39,17 @@ class PerHandCommonModeStage:
     """Apply independent flexor/extensor NLMS cancellation to each hand."""
 
     def __init__(self, sampling_rate_hz: float, *, enabled: bool = False,
+                 algorithm: str = "car", car_strength: float = 0.5,
                  filter_length_ms: float = 120.0, adaptation_rate: float = 0.015,
                  reference_mean_seconds: float = 0.5) -> None:
         self.sampling_rate_hz = float(sampling_rate_hz)
+        algorithm = str(algorithm).strip().lower()
+        if algorithm not in ("car", "nlms"):
+            raise ValueError("common-mode algorithm must be 'car' or 'nlms'")
+        if not np.isfinite(car_strength) or not 0.0 <= float(car_strength) <= 1.0:
+            raise ValueError("CAR strength must be finite and between 0 and 1")
+        self.algorithm = algorithm
+        self.car_strength = float(car_strength)
         self._options = {
             "filter_length_ms": filter_length_ms,
             "adaptation_rate": adaptation_rate,
@@ -68,8 +76,7 @@ class PerHandCommonModeStage:
         self._right.reset()
         self._left.reset()
 
-    @staticmethod
-    def _process_hand(hand: HandInput, canceller: CommonModeCanceller,
+    def _process_hand(self, hand: HandInput, canceller: CommonModeCanceller,
                       enabled: bool) -> HandSignalStages:
         raw = np.asarray(hand.samples_v, dtype=np.float64)
         if raw.ndim != 2 or raw.shape[1] != 2:
@@ -78,7 +85,14 @@ class PerHandCommonModeStage:
             return HandSignalStages(raw.copy(), np.zeros_like(raw), False, False)
         if not enabled:
             return HandSignalStages(raw.copy(), raw.copy(), True, False)
-        cleaned = canceller.process(raw, raw[:, ::-1].copy())
+        if self.algorithm == "nlms":
+            cleaned = canceller.process(raw, raw[:, ::-1].copy())
+        else:
+            # Common-average reference: subtract a configurable fraction of
+            # the instantaneous same-polarity component shared by both EMG
+            # channels. The differential component remains.
+            common = np.mean(raw, axis=1, keepdims=True)
+            cleaned = raw - self.car_strength * common
         return HandSignalStages(raw.copy(), cleaned, True, True)
 
     def process(self, frame: InputFrame) -> CommonModeFrame:
