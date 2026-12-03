@@ -183,8 +183,6 @@ class _HandDetector:
             raise ValueError("hand envelope must have shape [samples, 2] in [flexor, extensor] order")
         if values.shape[0] == 0:
             raise ValueError("hand envelope block must not be empty")
-        if not np.isfinite(values).all() or np.any(values < 0):
-            raise ValueError("hand envelope must contain only finite non-negative values")
 
         n = len(values)
         active_out = np.zeros(n, dtype=bool)
@@ -196,9 +194,16 @@ class _HandDetector:
         events: list[ContractionEvent] = []
 
         if not enabled or not config_enabled:
+            # Upstream bypasses can legitimately pass a signed signal here
+            # (for example, TKEO when envelope extraction is disabled).
+            # The detector is inactive in that configuration, so do not
+            # apply energy-envelope constraints to data it will not consume.
             self.reset()
             return HandDetection(active_out, onset_out, offset_out, channel_out,
                                  high_out, low_out, enabled, False, ())
+
+        if not np.isfinite(values).all() or np.any(values < 0):
+            raise ValueError("hand envelope must contain only finite non-negative values")
 
         for i in range(n):
             previous_hand_active = any(ch.active for ch in self.channels)
