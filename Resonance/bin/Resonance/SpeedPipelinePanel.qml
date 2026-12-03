@@ -41,7 +41,24 @@ Item {
         category: "pipeline"
     }
 
+    function settingBool(key, defaultValue) {
+        const value = settings.value(key, defaultValue)
+        if (typeof value === "boolean")
+            return value
+        if (typeof value === "number")
+            return value !== 0
+        const normalized = String(value).trim().toLowerCase()
+        if (["1", "true", "yes", "on"].indexOf(normalized) !== -1)
+            return true
+        if (["0", "false", "no", "off", ""].indexOf(normalized) !== -1)
+            return false
+        return Boolean(defaultValue)
+    }
+
     function loadSettings() {
+        // Refresh QSettings from disk before populating the controls. This is
+        // important because SPEED and the panel both access the same INI file.
+        settings.sync()
         const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector", "hand_strength"]
         const selectedStage = String(settings.value("output_stage", "envelope"))
         outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
@@ -53,25 +70,25 @@ Item {
         inputUnits.currentIndex = Math.max(0, ["V", "mV", "uV"].indexOf(
             String(settings.value("input_units", "V"))))
 
-        commonModeEnabled.checked = Boolean(settings.value("common_mode_enabled", false))
+        commonModeEnabled.checked = settingBool("common_mode_enabled", false)
         commonModeAlgorithm.currentIndex = Math.max(0, ["car", "nlms"].indexOf(
             String(settings.value("common_mode_algorithm", "car"))))
         commonModeCarStrength.text = String(settings.value("common_mode_car_strength", "0.5"))
-        filteringEnabled.checked = Boolean(settings.value("filtering_enabled", true))
+        filteringEnabled.checked = settingBool("filtering_enabled", true)
         filterLowHz.text = String(settings.value("filter_low_hz", "20"))
         filterHighHz.text = String(settings.value("filter_high_hz", "200"))
         notchHz.text = String(settings.value("notch_hz", "50"))
         notchQ.text = String(settings.value("notch_q", "30"))
         filterOrder.text = String(settings.value("filter_order", "4"))
 
-        tkeoEnabled.checked = Boolean(settings.value("tkeo_enabled", true))
-        envelopeEnabled.checked = Boolean(settings.value("envelope_enabled", true))
+        tkeoEnabled.checked = settingBool("tkeo_enabled", true)
+        envelopeEnabled.checked = settingBool("envelope_enabled", true)
         envelopeCutoffHz.text = String(settings.value("envelope_cutoff_hz", "5"))
         envelopeOrder.text = String(settings.value("envelope_order", "2"))
         rectification.currentIndex = Math.max(0, ["positive", "absolute"].indexOf(
             String(settings.value("rectification", "positive"))))
 
-        detectorEnabled.checked = Boolean(settings.value("detector_enabled", true))
+        detectorEnabled.checked = settingBool("detector_enabled", true)
         baselineSeconds.text = String(settings.value("baseline_seconds", "1"))
         onsetSigma.text = String(settings.value("onset_sigma", "4"))
         offsetSigma.text = String(settings.value("offset_sigma", "2"))
@@ -185,7 +202,7 @@ Item {
         statusLabel.text = "Запрошен перезапуск калибровки покоя детектора."
     }
 
-    Component.onCompleted: loadSettings()
+    Component.onCompleted: Qt.callLater(loadSettings)
 
     ScrollView {
         id: scroll
@@ -200,7 +217,7 @@ Item {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Активный файл настроек: Speed/config/pipeline_settings.ini. Меняй каналы здесь и нажимай «Применить настройки»; перезапуск SPEED не требуется."
+                text: "Активный файл настроек: Speed/config/pipeline_settings.ini. Измени параметры и нажми «Сохранить настройки». SPEED подхватит сохранённые значения автоматически на следующем блоке данных."
                 ToolTip.visible: hovered
                 ToolTip.text: "pipeline_config.json содержит базовые значения по умолчанию. Рабочие значения, которые меняет эта панель, хранятся только в pipeline_settings.ini."
             }
@@ -540,7 +557,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Button {
-                    text: "Применить настройки"
+                    text: "Сохранить настройки"
                     onClicked: settingsWindow.saveSettings()
                 }
                 Button {
@@ -553,7 +570,7 @@ Item {
                 id: statusLabel
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Настройки SPEED. Начни с CAR и силы 0.5; NLMS оставлен для сравнения. Выбери «Сила руки» для аналогового выхода."
+                text: "Настройки загружены из Speed/config/pipeline_settings.ini. После изменения нажми «Сохранить настройки»."
             }
         }
     }
