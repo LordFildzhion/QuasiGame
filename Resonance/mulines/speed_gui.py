@@ -28,6 +28,7 @@ class SpeedControlWindow(QWidget):
         self.config = config
         filt = config.get("filter", {})
         channels = config.get("channels", {})
+        artifact = config.get("artifact_cancellation", {})
 
         self.setWindowTitle("SPEED — EMG realtime control")
         self.resize(560, 650)
@@ -74,6 +75,22 @@ class SpeedControlWindow(QWidget):
             channel_form.addRow(label + " (номер канала, 0 = не задан)", edit)
         outer.addWidget(channel_box)
 
+        artifact_box = QGroupBox("Подавление сердечного артефакта")
+        artifact_layout = QVBoxLayout(artifact_box)
+        self.cardiac_cancel = QCheckBox(
+            "Вычитать сердечный артефакт адаптивно по каналу запястья (NLMS)"
+        )
+        self.cardiac_cancel.setChecked(bool(artifact.get("cardiac_enabled", False)))
+        artifact_layout.addWidget(self.cardiac_cancel)
+        artifact_note = QLabel(
+            "Для каждой активной руки нужен отдельный опорный канал с запястья. "
+            "Проверьте результат на графике «После вычитания сердечного артефакта»; "
+            "если опорный канал не содержит сердечную составляющую, вычитание не поможет."
+        )
+        artifact_note.setWordWrap(True)
+        artifact_layout.addWidget(artifact_note)
+        outer.addWidget(artifact_box)
+
         buttons = QHBoxLayout()
         apply_button = QPushButton("Применить в realtime")
         apply_button.clicked.connect(self.apply_settings)
@@ -87,6 +104,7 @@ class SpeedControlWindow(QWidget):
         monitor_layout = QVBoxLayout(monitor_box)
         self.output_mode = QComboBox()
         self.output_mode.addItem("Выход интерпретатора (pulses)", "pulses")
+        self.output_mode.addItem("После вычитания сердечного артефакта", "cardiac_cancelled")
         self.output_mode.addItem("После Butterworth + Notch", "filtered")
         self.output_mode.addItem("Энергия: TKEO (или квадрат сигнала, если TKEO выключен)", "tkeo")
         self.output_mode.addItem("Огибающая (RMS + сглаживание)", "envelope")
@@ -106,10 +124,10 @@ class SpeedControlWindow(QWidget):
         self.status_label.setWordWrap(True)
         outer.addWidget(self.status_label)
         note = QLabel(
-            "TKEO выделяет локальную энергию, но сам по себе не гарантирует "
-            "подавление сердечного артефакта. Сравните записи с TKEO ON/OFF. "
-            "Каналы запястья пока выводятся в мониторинг, но не вычитаются из "
-            "пальцевого сигнала."
+            "Детектор сначала калибрует покой. Во время калибровки не напрягайте мышцы. "
+            "Сердечный артефакт вычитается только при включённом переключателе и "
+            "заданных опорных каналах запястья; после включения проверьте график "
+            "до и после вычитания."
         )
         note.setWordWrap(True)
         outer.addWidget(note)
@@ -136,6 +154,7 @@ class SpeedControlWindow(QWidget):
     def _write_persistent_config(self, payload: dict) -> None:
         self.config.setdefault("filter", {}).update(payload["filter"])
         self.config.setdefault("channels", {}).update(payload["channels"])
+        self.config.setdefault("artifact_cancellation", {}).update(payload["artifact_cancellation"])
         self.config.setdefault("diagnostics", {})["default_output"] = payload["display_mode"]
         temporary = self.config_path.with_suffix(".tmp")
         temporary.write_text(
@@ -162,6 +181,9 @@ class SpeedControlWindow(QWidget):
                     "left_wrist_channel": self._number("left_wrist_channel", int),
                     "right_wrist_channel": self._number("right_wrist_channel", int),
                 },
+                "artifact_cancellation": {
+                    "cardiac_enabled": self.cardiac_cancel.isChecked(),
+                },
                 "recalibrate": self.recalibration,
                 "display_mode": self.output_mode.currentData(),
             }
@@ -186,6 +208,15 @@ class SpeedControlWindow(QWidget):
             active = [value for value in wrist + fingers if value]
             if any(value < 0 for value in wrist) or len(active) != len(set(active)):
                 raise ValueError("Номера каналов должны быть неотрицательными и не совпадать")
+            if payload["artifact_cancellation"]["cardiac_enabled"]:
+                missing = [side for side, finger, reference in (
+                    ("левой", fingers[0], wrist[0]), ("правой", fingers[1], wrist[1])
+                ) if finger and not reference]
+                if missing:
+                    raise ValueError(
+                        "Для вычитания сердечного артефакта укажите канал запястья "
+                        "для активной " + " и ".join(missing) + " руки."
+                    )
             self._write_persistent_config(payload)
             self._write_control(payload)
             self.status_label.setText(
@@ -215,7 +246,9 @@ class SpeedControlWindow(QWidget):
             self.status_label.setText(
                 f"SPEED работает. Диагностический поток: emg_debug_signal. "
                 f"Применённый этап: {mode}. TKEO: "
-                f"{'ON' if status.get('tkeo_enabled') else 'OFF'}."
+                f"{'ON' if status.get('tkeo_enabled') else 'OFF'}. "
+                f"Вычитание сердечного артефакта: "
+                f"{'ON' if status.get('cardiac_cancellation_enabled') else 'OFF'}."
             )
         except (OSError, ValueError):
             self.status_label.setText(
