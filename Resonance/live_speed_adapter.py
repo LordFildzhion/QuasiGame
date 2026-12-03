@@ -156,11 +156,14 @@ class _LivePipelineTransform:
             signature = json.dumps(config, sort_keys=True, separators=(",", ":"))
 
             changed = self.pipeline is None or signature != self.config_signature
+            recalibration_requested = (
+                not changed and recalibration_counter != self.recalibration_counter
+            )
             if changed:
                 candidate = LiveEmgPipeline(config)
                 self.pipeline = candidate
                 self.config_signature = signature
-            elif recalibration_counter != self.recalibration_counter:
+            elif recalibration_requested:
                 self.pipeline.recalibrate()
 
             self.recalibration_counter = recalibration_counter
@@ -179,7 +182,7 @@ class _LivePipelineTransform:
                 f"pipeline={'rebuilt' if changed else 'kept'}",
                 flush=True,
             )
-            if not changed and recalibration_counter != 0:
+            if recalibration_requested:
                 print("SPEED: detector quiet-baseline recalibration requested", flush=True)
         except Exception as exc:
             # Keep the last known-good pipeline. Do not mark a malformed or
