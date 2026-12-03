@@ -175,10 +175,8 @@ class LslWorker(QThread):
                 if samples.ndim != 2 or samples.shape[0] != len(timestamps):
                     raise ValueError("LSL вернул блок с неожиданной формой данных или временных меток")
                 stamp_ns = np.rint(np.asarray(timestamps, dtype=np.float64) * 1e9).astype(np.int64)
-                # Preserve order if a source timestamp is rounded to the same ns.
-                for index in range(1, len(stamp_ns)):
-                    if stamp_ns[index] <= stamp_ns[index - 1]:
-                        stamp_ns[index] = stamp_ns[index - 1] + 1
+                # Do not repair non-monotonic source timestamps: InputRouter rejects
+                # them so a clock reset or malformed block cannot be hidden.
                 result = self._pipeline.process(
                     samples, stamp_ns,
                     float(self._config["source"]["sampling_rate_hz"]),
