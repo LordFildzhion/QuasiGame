@@ -424,6 +424,7 @@ class ConfiguredSpeedProcessor:
                     updated.sampling_rate_hz,
                     SignalQualityConfig(signal_low_hz=updated.low_hz, signal_high_hz=updated.high_hz),
                 )
+                self.interpreter.reset()
             if mapping_changed:
                 print(
                     f"SPEED wrist mapping applied: left={updated.left_wrist_channel}, "
