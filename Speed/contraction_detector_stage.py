@@ -131,18 +131,14 @@ class _ChannelDetector:
 
         if self.active:
             if value <= low:
-                if self._below_count == 0:
-                    self._offset_candidate = sample_index
                 self._below_count += 1
                 if self._below_count >= self.min_off:
                     self.active = False
                     offset = True
                     self._refractory_until = sample_index + self.refractory
                     self._below_count = 0
-                    self._offset_candidate = None
             else:
                 self._below_count = 0
-                self._offset_candidate = None
         else:
             if self._candidate_count > 0:
                 if value >= high:
