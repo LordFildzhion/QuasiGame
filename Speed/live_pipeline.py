@@ -14,12 +14,14 @@ import numpy as np
 
 try:
     from .pipeline import InputRouter, layout_from_dict
+    from .common_mode_stage import PerHandCommonModeStage
     from .filtering_stage import FilterConfig, PerHandFilteringStage
     from .tkeo_stage import PerHandTkeoStage, TkeoConfig
     from .envelope_stage import EnvelopeConfig, PerHandEnvelopeStage
     from .contraction_detector_stage import DetectorConfig, PerHandContractionDetector
 except ImportError:
     from pipeline import InputRouter, layout_from_dict
+    from common_mode_stage import PerHandCommonModeStage
     from filtering_stage import FilterConfig, PerHandFilteringStage
     from tkeo_stage import PerHandTkeoStage, TkeoConfig
     from envelope_stage import EnvelopeConfig, PerHandEnvelopeStage
@@ -27,7 +29,8 @@ except ImportError:
 
 
 PREVIEW_STAGES = (
-    "raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector"
+    "raw", "common_mode", "filtered", "tkeo", "rectified", "envelope",
+    "detector", "hand_strength"
 )
 
 
@@ -52,6 +55,14 @@ class LiveEmgPipeline:
         if not isinstance(stages, Mapping):
             raise ValueError("stages must be a JSON object")
 
+        cm = dict(stages.get("common_mode", {}))
+        self.common_mode = PerHandCommonModeStage(
+            self.sampling_rate_hz,
+            enabled=bool(cm.get("enabled", False)),
+            filter_length_ms=float(cm.get("filter_length_ms", 120.0)),
+            adaptation_rate=float(cm.get("adaptation_rate", 0.015)),
+            reference_mean_seconds=float(cm.get("reference_mean_seconds", 0.5)),
+        )
         f = dict(stages.get("filtering", {}))
         self.filtering = PerHandFilteringStage(
             self.sampling_rate_hz,
@@ -101,6 +112,7 @@ class LiveEmgPipeline:
 
     def reset(self) -> None:
         """Reset all streaming state after a source discontinuity or config change."""
+        self.common_mode.reset()
         self.filtering.reset()
         self.tkeo.reset()
         self.envelope.reset()
@@ -111,13 +123,19 @@ class LiveEmgPipeline:
         self.detector.reset()
 
     @staticmethod
-    def _hand_preview(raw: np.ndarray, filtered: np.ndarray, tkeo: np.ndarray,
+    def _hand_preview(raw: np.ndarray, common_mode: np.ndarray,
+                      filtered: np.ndarray, tkeo: np.ndarray,
                       rectified: np.ndarray, envelope: np.ndarray,
                       detection: Any) -> dict[str, np.ndarray]:
+        active_envelope = np.where(
+            np.asarray(detection.channel_active, dtype=bool),
+            np.asarray(envelope, dtype=np.float64),
+            0.0,
+        )
+        hand_strength = np.max(active_envelope, axis=1)
         return {
             "raw": np.asarray(raw).copy(),
-            # Explicit bypass: never imports or invokes the legacy common_mode.py.
-            "common_mode": np.asarray(raw).copy(),
+            "common_mode": np.asarray(common_mode).copy(),
             "filtered": np.asarray(filtered).copy(),
             "tkeo": np.asarray(tkeo).copy(),
             "rectified": np.asarray(rectified).copy(),
@@ -126,26 +144,32 @@ class LiveEmgPipeline:
             "threshold_high": np.asarray(detection.threshold_high_v2).copy(),
             "threshold_low": np.asarray(detection.threshold_low_v2).copy(),
             "hand_active": np.asarray(detection.active, dtype=np.float64),
+            # Analog V^2 envelope, gated by the detector and shared by both
+            # muscle slots so the existing fixed four-channel output stays stable.
+            "hand_strength": np.repeat(hand_strength[:, None], 2, axis=1),
         }
 
     def process(self, samples: np.ndarray, timestamps_ns: np.ndarray,
                 sampling_rate_hz: float | None = None) -> PipelineResult:
         source = self.router.process(samples, timestamps_ns, sampling_rate_hz)
+        common = self.common_mode.process(source)
         filtered = self.filtering.process(
-            source.right.samples_v,
-            source.left.samples_v if source.left.enabled else None,
+            common.right.common_mode_cancelled_v,
+            common.left.common_mode_cancelled_v if common.left.enabled else None,
         )
         tkeo = self.tkeo.process(filtered)
         envelope = self.envelope.process(tkeo)
         detection = self.detector.process(envelope)
 
         right = self._hand_preview(
-            source.right.samples_v, filtered.right.filtered_v,
+            source.right.samples_v, common.right.common_mode_cancelled_v,
+            filtered.right.filtered_v,
             tkeo.right.tkeo_v2, envelope.right.rectified_v2,
             envelope.right.envelope_v2, detection.right,
         )
         left = self._hand_preview(
-            source.left.samples_v, filtered.left.filtered_v,
+            source.left.samples_v, common.left.common_mode_cancelled_v,
+            filtered.left.filtered_v,
             tkeo.left.tkeo_v2, envelope.left.rectified_v2,
             envelope.left.envelope_v2, detection.left,
         )

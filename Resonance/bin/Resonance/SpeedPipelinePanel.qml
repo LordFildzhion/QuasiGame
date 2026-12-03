@@ -24,7 +24,7 @@ Item {
         id: settingsWindow
         title: "SPEED — обработка ЭМГ"
         width: 680
-        height: 860
+        height: 900
         minimumWidth: 560
         minimumHeight: 620
         visible: false
@@ -42,7 +42,7 @@ Item {
     }
 
     function loadSettings() {
-        const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector"]
+        const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector", "hand_strength"]
         const selectedStage = String(settings.value("output_stage", "envelope"))
         outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
 
@@ -53,6 +53,7 @@ Item {
         inputUnits.currentIndex = Math.max(0, ["V", "mV", "uV"].indexOf(
             String(settings.value("input_units", "V"))))
 
+        commonModeEnabled.checked = Boolean(settings.value("common_mode_enabled", false))
         filteringEnabled.checked = Boolean(settings.value("filtering_enabled", true))
         filterLowHz.text = String(settings.value("filter_low_hz", "20"))
         filterHighHz.text = String(settings.value("filter_high_hz", "200"))
@@ -122,6 +123,7 @@ Item {
         settings.setValue("left_extensor", Number(leftExtensor.text))
         settings.setValue("input_units", inputUnits.currentText)
 
+        settings.setValue("common_mode_enabled", commonModeEnabled.checked)
         settings.setValue("filtering_enabled", filteringEnabled.checked)
         settings.setValue("filter_low_hz", Number(filterLowHz.text))
         settings.setValue("filter_high_hz", Number(filterHighHz.text))
@@ -258,11 +260,9 @@ Item {
                     Layout.fillWidth: true
                     CheckBox {
                         id: commonModeEnabled
-                        text: "Подавление общего компонента (пока недоступно)"
-                        checked: false
-                        enabled: false
+                        text: "Экспериментальное подавление общего компонента (NLMS)"
                         ToolTip.visible: hovered
-                        ToolTip.text: "Этап намеренно обойдён. Новая реализация ещё не прошла независимую проверку; старая реализация не вызывается."
+                        ToolTip.text: "Включает экспериментальный адаптивный NLMS: сгибатель и разгибатель каждой руки используются как взаимные опорные сигналы. Может подавлять и полезную коррелированную активность; сравнивай графики с включённым и выключенным режимом."
                     }
                     CheckBox {
                         id: filteringEnabled
@@ -445,7 +445,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: "В SPEED публикуется один поток SPEED_signal. Здесь выбирается этап, который он выдаёт. После применения оба графика Resonance могут открыть этот же поток."
+                        text: "В SPEED публикуется один поток SPEED_signal. Для «Сила руки» выводится максимум огибающей активного сгибателя/разгибателя, пропущенный через триггер детектора; значение дублируется в двух слотах руки. Единицы — В²."
                     }
                     Label { text: "Этап на выходе" }
                     ComboBox {
@@ -460,7 +460,8 @@ Item {
                             { label: "TKEO", value: "tkeo" },
                             { label: "Выпрямленный TKEO", value: "rectified" },
                             { label: "Огибающая", value: "envelope" },
-                            { label: "Детектор", value: "detector" }
+                            { label: "Детектор (0/1)", value: "detector" },
+                            { label: "Сила руки (огибающая, В²)", value: "hand_strength" }
                         ]
                         ToolTip.visible: hovered
                         ToolTip.text: "Выбери, какой этап обработки будет передаваться через единственный выход SPEED_signal. Смена этапа не создаёт новый поток."
@@ -495,7 +496,7 @@ Item {
                 id: statusLabel
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Настройки SPEED. Выбери один этап для SPEED_signal и нажми «Применить настройки»."
+                text: "Настройки SPEED. Сравни NLMS вкл./выкл. Выбери «Сила руки» для аналогового выхода, затем нажми «Применить настройки»."
             }
         }
     }

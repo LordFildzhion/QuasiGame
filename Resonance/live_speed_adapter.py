@@ -22,7 +22,7 @@ from Speed.live_pipeline import LiveEmgPipeline
 OUTPUT_NAME = "SPEED_signal"
 OUTPUT_STAGES = {
     "raw", "common_mode", "filtered", "tkeo",
-    "rectified", "envelope", "detector",
+    "rectified", "envelope", "detector", "hand_strength",
 }
 
 
@@ -72,9 +72,13 @@ def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float
         pair["extensor"] = get_int(f"{hand}_extensor", int(pair.get("extensor", 0)))
 
     stages = config.setdefault("stages", {})
-    # Stage 1 is deliberately not available for activation yet. It remains a
-    # pass-through until a new implementation is independently validated.
-    stages.setdefault("common_mode", {})["enabled"] = False
+    common_mode = stages.setdefault("common_mode", {})
+    common_mode.update({
+        "enabled": get_bool("common_mode_enabled", bool(common_mode.get("enabled", False))),
+        "filter_length_ms": get_float("common_mode_filter_length_ms", float(common_mode.get("filter_length_ms", 120.0))),
+        "adaptation_rate": get_float("common_mode_adaptation_rate", float(common_mode.get("adaptation_rate", 0.015))),
+        "reference_mean_seconds": get_float("common_mode_reference_mean_seconds", float(common_mode.get("reference_mean_seconds", 0.5))),
+    })
 
     filtering = stages.setdefault("filtering", {})
     filtering.update({
@@ -224,7 +228,7 @@ class _LivePipelineTransform:
         if stage not in OUTPUT_STAGES:
             stage = "envelope"
         # One stable Resonance stream carries the currently selected stage.
-        # Channel order is right flexor/extensor, then left flexor/extensor.
+        # Channel order is right flexor/extensor, then left flexor/extensor. For hand_strength, each hand's scalar strength is duplicated into its two slots.
         return np.column_stack((frame.right[stage], frame.left[stage]))
 
 
