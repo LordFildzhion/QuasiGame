@@ -1,9 +1,8 @@
 """Stage 1: optional per-hand common-component suppression.
 
-Each hand owns an independent two-channel NLMS canceller. Within a hand,
-flexor and extensor are mutual references; left and right hands never share
-adaptive state. The stage is opt-in because correlated muscle activity can
-also be useful EMG.
+Supports common-average reference (CAR) and an adaptive two-channel NLMS
+canceller. The stage is opt-in because correlated muscle activity can also
+be useful EMG and neither algorithm is a guaranteed artifact remover.
 """
 from __future__ import annotations
 
