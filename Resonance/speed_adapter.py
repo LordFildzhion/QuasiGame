@@ -1,4 +1,4 @@
-"""Resonance-only adapter. Signal processing lives in the standalone Speed module."""
+"""LEGACY adapter retained for rollback only.\n\nThe active Resonance service uses live_speed_adapter.build_live_speed and\nSpeed.LiveEmgPipeline. This module still wraps the old interpreter/Bridge path\nand must not be imported by the current runtime.\n"""
 from __future__ import annotations
 from pathlib import Path
 from typing import Any
