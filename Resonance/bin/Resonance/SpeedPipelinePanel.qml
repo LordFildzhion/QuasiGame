@@ -9,7 +9,10 @@ Item {
     implicitWidth: 250
     implicitHeight: 44
     signal previewRequested(int viewerIndex, string streamName)
-    readonly property url settingsFileUrl: Qt.resolvedUrl("../../../Speed/config/pipeline_settings.ini")
+    // quickStimulus.bat always starts Configurator with cwd=Resonance/bin.
+    // Keep this as a relative file URL: Qt.resolvedUrl() would resolve against
+    // the embedded qrc URL of this QML file, not the project filesystem.
+    readonly property url settingsFileUrl: "file:../../Speed/config/pipeline_settings.ini"
 
     ToolButton {
         anchors.fill: parent
@@ -60,7 +63,8 @@ Item {
         // Refresh QSettings from disk before populating the controls. This is
         // important because SPEED and the panel both access the same INI file.
         settings.sync()
-        console.log("SPEED panel: settings location =", settings.location.toString())
+        console.log("SPEED panel: settings location =", settings.location.toString(),
+                    "cwd-relative to Resonance/bin; expected project Speed/config/pipeline_settings.ini")
         const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector", "hand_strength"]
         const selectedStage = String(settings.value("output_stage", "envelope"))
         outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
