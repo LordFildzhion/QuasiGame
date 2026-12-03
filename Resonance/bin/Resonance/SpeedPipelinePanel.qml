@@ -1,0 +1,407 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtCore
+
+GroupBox {
+    id: root
+    title: "SPEED — обработка ЭМГ"
+    property bool active: false
+    signal previewRequested(int viewerIndex, string streamName)
+    visible: active
+
+    Settings {
+        id: settings
+        location: Qt.resolvedUrl("../../../Speed/config/pipeline_settings.ini")
+        category: "pipeline"
+    }
+
+    function loadSettings() {
+        rightFlexor.text = String(settings.value("right_flexor", "66"))
+        rightExtensor.text = String(settings.value("right_extensor", "67"))
+        leftFlexor.text = String(settings.value("left_flexor", "0"))
+        leftExtensor.text = String(settings.value("left_extensor", "0"))
+        inputUnits.currentIndex = Math.max(0, ["V", "mV", "uV"].indexOf(
+            String(settings.value("input_units", "V"))))
+
+        filteringEnabled.checked = Boolean(settings.value("filtering_enabled", true))
+        filterLowHz.text = String(settings.value("filter_low_hz", "20"))
+        filterHighHz.text = String(settings.value("filter_high_hz", "200"))
+        notchHz.text = String(settings.value("notch_hz", "50"))
+        notchQ.text = String(settings.value("notch_q", "30"))
+        filterOrder.text = String(settings.value("filter_order", "4"))
+
+        tkeoEnabled.checked = Boolean(settings.value("tkeo_enabled", true))
+        envelopeEnabled.checked = Boolean(settings.value("envelope_enabled", true))
+        envelopeCutoffHz.text = String(settings.value("envelope_cutoff_hz", "5"))
+        envelopeOrder.text = String(settings.value("envelope_order", "2"))
+        rectification.currentIndex = Math.max(0, ["positive", "absolute"].indexOf(
+            String(settings.value("rectification", "positive"))))
+
+        detectorEnabled.checked = Boolean(settings.value("detector_enabled", true))
+        baselineSeconds.text = String(settings.value("baseline_seconds", "1"))
+        onsetSigma.text = String(settings.value("onset_sigma", "4"))
+        offsetSigma.text = String(settings.value("offset_sigma", "2"))
+        minThresholdV2.text = String(settings.value("min_threshold_v2", "1e-12"))
+        minOnMs.text = String(settings.value("min_on_ms", "25"))
+        minOffMs.text = String(settings.value("min_off_ms", "60"))
+        refractoryMs.text = String(settings.value("refractory_ms", "100"))
+    }
+
+    function saveSettings() {
+        const numericFields = [
+            rightFlexor, rightExtensor, leftFlexor, leftExtensor,
+            filterLowHz, filterHighHz, notchHz, notchQ, filterOrder,
+            envelopeCutoffHz, envelopeOrder, baselineSeconds, onsetSigma,
+            offsetSigma, minThresholdV2, minOnMs, minOffMs, refractoryMs
+        ]
+        for (let i = 0; i < numericFields.length; ++i) {
+            const value = Number(numericFields[i].text.trim())
+            if (!isFinite(value) || numericFields[i].text.trim() === "") {
+                statusLabel.text = "Не сохранено: проверь числовые поля."
+                return false
+            }
+        }
+
+        settings.setValue("right_flexor", Number(rightFlexor.text))
+        settings.setValue("right_extensor", Number(rightExtensor.text))
+        settings.setValue("left_flexor", Number(leftFlexor.text))
+        settings.setValue("left_extensor", Number(leftExtensor.text))
+        settings.setValue("input_units", inputUnits.currentText)
+
+        settings.setValue("filtering_enabled", filteringEnabled.checked)
+        settings.setValue("filter_low_hz", Number(filterLowHz.text))
+        settings.setValue("filter_high_hz", Number(filterHighHz.text))
+        settings.setValue("notch_hz", Number(notchHz.text))
+        settings.setValue("notch_q", Number(notchQ.text))
+        settings.setValue("filter_order", Number(filterOrder.text))
+
+        settings.setValue("tkeo_enabled", tkeoEnabled.checked)
+        settings.setValue("envelope_enabled", envelopeEnabled.checked)
+        settings.setValue("envelope_cutoff_hz", Number(envelopeCutoffHz.text))
+        settings.setValue("envelope_order", Number(envelopeOrder.text))
+        settings.setValue("rectification", rectification.currentText)
+
+        settings.setValue("detector_enabled", detectorEnabled.checked)
+        settings.setValue("baseline_seconds", Number(baselineSeconds.text))
+        settings.setValue("onset_sigma", Number(onsetSigma.text))
+        settings.setValue("offset_sigma", Number(offsetSigma.text))
+        settings.setValue("min_threshold_v2", Number(minThresholdV2.text))
+        settings.setValue("min_on_ms", Number(minOnMs.text))
+        settings.setValue("min_off_ms", Number(minOffMs.text))
+        settings.setValue("refractory_ms", Number(refractoryMs.text))
+        settings.sync()
+
+        statusLabel.text = "Настройки сохранены. SPEED применит их на следующем блоке данных."
+        return true
+    }
+
+    function recalibrate() {
+        if (!saveSettings())
+            return
+        const current = Number(settings.value("recalibrate_counter", 0))
+        settings.setValue("recalibrate_counter", current + 1)
+        settings.sync()
+        statusLabel.text = "Запрошен перезапуск калибровки покоя детектора."
+    }
+
+    Component.onCompleted: loadSettings()
+
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        clip: true
+
+        ColumnLayout {
+            width: scroll.availableWidth
+            spacing: 7
+
+            GroupBox {
+                title: "Входные каналы"
+                Layout.fillWidth: true
+                GridLayout {
+                    anchors.fill: parent
+                    columns: 3
+                    Label { text: "Рука" }
+                    Label { text: "Сгибатель" }
+                    Label { text: "Разгибатель" }
+                    Label { text: "Правая" }
+                    TextField {
+                        id: rightFlexor
+                        text: "66"
+                        Layout.fillWidth: true
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Номер входного канала сгибателя правой руки. Нумерация с 1; 0 отключает руку только вместе с парным каналом."
+                    }
+                    TextField {
+                        id: rightExtensor
+                        text: "67"
+                        Layout.fillWidth: true
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Номер входного канала разгибателя правой руки. Нумерация с 1; 0 отключает руку только вместе с парным каналом."
+                    }
+                    Label { text: "Левая" }
+                    TextField {
+                        id: leftFlexor
+                        text: "0"
+                        Layout.fillWidth: true
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Номер входного канала сгибателя левой руки. Нумерация с 1; 0 отключает левую руку, если разгибатель тоже равен 0."
+                    }
+                    TextField {
+                        id: leftExtensor
+                        text: "0"
+                        Layout.fillWidth: true
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Номер входного канала разгибателя левой руки. Нумерация с 1; 0 отключает левую руку, если сгибатель тоже равен 0."
+                    }
+                    Label { text: "Единицы" }
+                    ComboBox {
+                        id: inputUnits
+                        model: ["V", "mV", "uV"]
+                        Layout.columnSpan: 2
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Единицы амплитуды входного потока. SPEED переводит значения в вольты перед обработкой."
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Частота дискретизации берётся из подключённого потока Resonance автоматически."
+                }
+            }
+
+            GroupBox {
+                title: "Этапы"
+                Layout.fillWidth: true
+                ColumnLayout {
+                    anchors.fill: parent
+                    CheckBox {
+                        id: commonModeEnabled
+                        text: "Подавление общего компонента (пока недоступно)"
+                        checked: false
+                        enabled: false
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Этап намеренно обойдён. Новая реализация ещё не прошла независимую проверку; старая реализация не вызывается."
+                    }
+                    CheckBox {
+                        id: filteringEnabled
+                        text: "Фильтрация"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Включает или обходит Butterworth band-pass и опциональный Notch-фильтр."
+                    }
+                    CheckBox {
+                        id: tkeoEnabled
+                        text: "TKEO"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Включает потоковый оператор Тигера—Кайзера. При отключении детектор сокращения автоматически отключается."
+                    }
+                    CheckBox {
+                        id: envelopeEnabled
+                        text: "Выпрямление и огибающая"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Включает выпрямление TKEO и низкочастотное сглаживание энергетической огибающей."
+                    }
+                    CheckBox {
+                        id: detectorEnabled
+                        text: "Детектор сокращения"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Включает адаптивный двухпороговый детектор. Для калибровки нужен спокойный участок без сокращения мышц."
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "Параметры фильтра"
+                Layout.fillWidth: true
+                GridLayout {
+                    anchors.fill: parent
+                    columns: 2
+                    Label { text: "Нижняя частота, Гц" }
+                    TextField {
+                        id: filterLowHz
+                        text: "20"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Нижняя граница Butterworth band-pass. Должна быть положительной и ниже верхней границы."
+                    }
+                    Label { text: "Верхняя частота, Гц" }
+                    TextField {
+                        id: filterHighHz
+                        text: "200"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Верхняя граница Butterworth band-pass. Должна быть выше нижней границы и ниже частоты Найквиста."
+                    }
+                    Label { text: "Notch, Гц (0 = выкл.)" }
+                    TextField {
+                        id: notchHz
+                        text: "50"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Частота режекторного фильтра. 0 отключает Notch; иначе частота должна быть ниже Найквиста."
+                    }
+                    Label { text: "Notch Q" }
+                    TextField {
+                        id: notchQ
+                        text: "30"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Добротность режекторного фильтра. Чем выше Q, тем уже полоса подавления."
+                    }
+                    Label { text: "Порядок фильтра" }
+                    TextField {
+                        id: filterOrder
+                        text: "4"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Порядок Butterworth band-pass, целое число от 1 до 10."
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "Параметры огибающей"
+                Layout.fillWidth: true
+                GridLayout {
+                    anchors.fill: parent
+                    columns: 2
+                    Label { text: "Срез НЧ, Гц" }
+                    TextField {
+                        id: envelopeCutoffHz
+                        text: "5"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Частота среза низкочастотного фильтра огибающей. Должна быть между 0 и Найквистом."
+                    }
+                    Label { text: "Порядок фильтра" }
+                    TextField {
+                        id: envelopeOrder
+                        text: "2"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Порядок Butterworth low-pass для огибающей, целое число от 1 до 10."
+                    }
+                    Label { text: "Выпрямление" }
+                    ComboBox {
+                        id: rectification
+                        model: ["positive", "absolute"]
+                        ToolTip.visible: hovered
+                        ToolTip.text: "positive обрезает отрицательные оценки TKEO до нуля; absolute берёт модуль."
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "Параметры детектора"
+                Layout.fillWidth: true
+                GridLayout {
+                    anchors.fill: parent
+                    columns: 2
+                    Label { text: "Калибровка покоя, с" }
+                    TextField {
+                        id: baselineSeconds
+                        text: "1"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Длительность начального участка покоя для оценки медианы и MAD. Во время этого участка мышцы должны быть расслаблены."
+                    }
+                    Label { text: "Порог включения, σ" }
+                    TextField {
+                        id: onsetSigma
+                        text: "4"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Множитель робастного шума для верхнего порога включения."
+                    }
+                    Label { text: "Порог выключения, σ" }
+                    TextField {
+                        id: offsetSigma
+                        text: "2"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Множитель робастного шума для нижнего порога выключения; должен быть меньше onset sigma."
+                    }
+                    Label { text: "Минимальный порог, В²" }
+                    TextField {
+                        id: minThresholdV2
+                        text: "1e-12"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Нижняя граница порогов в единицах V², защищает от нулевой оценки шума."
+                    }
+                    Label { text: "Подтверждение включения, мс" }
+                    TextField {
+                        id: minOnMs
+                        text: "25"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Минимальная длительность превышения верхнего порога для регистрации начала сокращения."
+                    }
+                    Label { text: "Подтверждение выключения, мс" }
+                    TextField {
+                        id: minOffMs
+                        text: "60"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Минимальная длительность ниже нижнего порога для завершения сокращения."
+                    }
+                    Label { text: "Refractory, мс" }
+                    TextField {
+                        id: refractoryMs
+                        text: "100"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Период после выключения, в течение которого новый onset не регистрируется."
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "Предпросмотр в графиках Resonance"
+                Layout.fillWidth: true
+                GridLayout {
+                    anchors.fill: parent
+                    columns: 2
+                    Label { text: "График 1" }
+                    ComboBox {
+                        id: preview1
+                        textRole: "label"
+                        model: [
+                            { label: "Исходный сигнал", stream: "SPEED_pipeline_raw" },
+                            { label: "Общий компонент (bypass)", stream: "SPEED_pipeline_common_mode" },
+                            { label: "После фильтра", stream: "SPEED_pipeline_filtered" },
+                            { label: "TKEO", stream: "SPEED_pipeline_tkeo" },
+                            { label: "Выпрямленный TKEO", stream: "SPEED_pipeline_rectified" },
+                            { label: "Огибающая", stream: "SPEED_pipeline_envelope" },
+                            { label: "Детектор", stream: "SPEED_pipeline_detector" }
+                        ]
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Выбери этап, который нужно открыть в первом существующем графике Resonance."
+                    }
+                    Label { text: "График 2" }
+                    ComboBox {
+                        id: preview2
+                        textRole: "label"
+                        model: preview1.model
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Выбери этап независимо от первого графика для второго существующего графика Resonance."
+                    }
+                    Button {
+                        text: "Показать в графике 1"
+                        onClicked: root.previewRequested(1, preview1.model[preview1.currentIndex].stream)
+                    }
+                    Button {
+                        text: "Показать в графике 2"
+                        onClicked: root.previewRequested(2, preview2.model[preview2.currentIndex].stream)
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    text: "Применить настройки"
+                    onClicked: root.saveSettings()
+                }
+                Button {
+                    text: "Перекалибровать детектор"
+                    onClicked: root.recalibrate()
+                }
+            }
+
+            Label {
+                id: statusLabel
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Настройки SPEED. Выбери этапы и нажми «Применить настройки»."
+            }
+        }
+    }
+}
