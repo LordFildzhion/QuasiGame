@@ -863,8 +863,9 @@ ApplicationWindow
         SpeedPipelinePanel {
             id: speedPipelinePanel
             SplitView.fillWidth: true
-            SplitView.preferredHeight: 360
-            SplitView.minimumHeight: 240
+            SplitView.preferredHeight: 44
+            SplitView.minimumHeight: 44
+            SplitView.maximumHeight: 44
             onPreviewRequested: function(viewerIndex, streamName) {
                 root.setSpeedPreview(viewerIndex, streamName)
             }
