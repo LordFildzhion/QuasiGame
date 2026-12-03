@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[3]
-MULINES = ROOT / "Resonance" / "mulines"
+ROOT = Path(__file__).resolve().parents[2]
+MULINES = ROOT / "Speed"
 sys.path.insert(0, str(MULINES))
 
 from configured_speed import ConfiguredSpeedProcessor, new_interpreter, read_settings
@@ -20,7 +20,7 @@ from noise_quality import MainsCancellerConfig
 
 class ConfiguredSpeedSettingsTests(unittest.TestCase):
     def setUp(self):
-        self.settings = read_settings(ROOT / "Resonance" / "params" / "speed_configurator.json")
+        self.settings = read_settings(ROOT / "Speed" / "config" / "speed_configurator.json")
 
     def read_custom_json(self, config, encoding="utf-8"):
         with TemporaryDirectory() as directory:
@@ -29,7 +29,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
             return read_settings(path)
 
     def json_config(self):
-        return json.loads((ROOT / "Resonance/params/speed_configurator.json").read_text(encoding="utf-8-sig"))
+        return json.loads((ROOT / "Speed/config/speed_configurator.json").read_text(encoding="utf-8-sig"))
 
     def test_json_preserves_strings_booleans_and_utf8_bom(self):
         config = self.json_config()
@@ -118,7 +118,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         self.assertEqual(settings.event_detector.signal_timeout, 0.3)
 
     def test_legacy_game_section_and_disabled_channel(self):
-        config = json.loads((ROOT / "Resonance/params/speed_configurator.json").read_text(encoding="utf-8-sig"))
+        config = json.loads((ROOT / "Speed/config/speed_configurator.json").read_text(encoding="utf-8-sig"))
         config.pop("bridge")
         config["game"] = {"udp_enabled": True, "udp_host": "127.0.0.1", "udp_port": 8765}
         config["channels"]["left_channel"] = 0
@@ -264,8 +264,9 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory) / "Resonance"
             for relative in (
-                "Resonance/mulines/configured_speed.py", "Resonance/mulines/contraction_detector.py",
-                "Resonance/params/speed_configurator.json", "Bridge/config.py", "Bridge/emg_game_bridge.py",
+                "Speed/configured_speed.py", "Speed/contraction_detector.py",
+                "Speed/config/speed_configurator.json", "Resonance/mulines/speed_engine_adapter.py",
+                "Bridge/config.py", "Bridge/emg_game_bridge.py",
             ):
                 required = Path(directory) / relative
                 required.parent.mkdir(parents=True, exist_ok=True)
@@ -279,12 +280,12 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         bootstrap = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bootstrap)
         root = Path(directory) / "Resonance"
-        for relative in ("mulines/configured_speed.py", "mulines/contraction_detector.py",
-                         "../Bridge/config.py", "../Bridge/emg_game_bridge.py"):
+        for relative in ("../Speed/configured_speed.py", "../Speed/contraction_detector.py",
+                         "../Resonance/mulines/speed_engine_adapter.py", "../Bridge/config.py", "../Bridge/emg_game_bridge.py"):
             component = root / relative
             component.parent.mkdir(parents=True, exist_ok=True)
             component.touch()
-        settings_path = root / "params/speed_configurator.json"
+        settings_path = root.parent / "Speed/config/speed_configurator.json"
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         settings_path.with_suffix(".txt").write_text("invalid obsolete configuration", encoding="utf-8")
         if include_json:
@@ -301,19 +302,19 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
             with patch.dict(sys.modules, {"emg_runtime_bootstrap": bootstrap}), \
                     patch.object(sys, "path", sys.path.copy()), \
                     patch.dict("os.environ"), \
-                    patch("configured_speed.build_configured_speed",
+                    patch("speed_engine_adapter.build_configured_speed",
                           side_effect=lambda path, baseline: parsed.append(read_settings(path))) as build:
                 exec(compile(code, "speed_two_hands.json:code", "exec"), {})
-                build.assert_called_once_with(root / "params/speed_configurator.json",
+                build.assert_called_once_with(root.parent / "Speed/config/speed_configurator.json",
                                               root / "calib/emg_baseline.json")
             self.assertEqual(parsed, [self.settings])
 
     def test_shipped_profile_does_not_fall_back_to_txt_without_json(self):
         with TemporaryDirectory() as directory:
             bootstrap, root, code = self.bootstrap_profile_fixture(directory, include_json=False)
-            self.assertTrue((root / "params/speed_configurator.txt").is_file())
+            self.assertTrue((root.parent / "Speed/config/speed_configurator.txt").is_file())
             with patch.dict(sys.modules, {"emg_runtime_bootstrap": bootstrap}), \
-                    patch("configured_speed.build_configured_speed") as build:
+                    patch("speed_engine_adapter.build_configured_speed") as build:
                 with self.assertRaisesRegex(FileNotFoundError, r"speed_configurator\.json"):
                     exec(compile(code, "speed_two_hands.json:code", "exec"), {})
                 build.assert_not_called()
