@@ -222,6 +222,11 @@ def validate_settings(settings: SpeedSettings) -> None:
     for name, channel in (("left_wrist_channel", s.left_wrist_channel), ("right_wrist_channel", s.right_wrist_channel)):
         if channel < 0:
             raise ValueError(f"channels.{name} must be positive or zero when disabled")
+    active_channels = [channel for channel in (
+        s.left_channel, s.right_channel, s.left_wrist_channel, s.right_wrist_channel
+    ) if channel]
+    if len(active_channels) != len(set(active_channels)):
+        raise ValueError("Finger and wrist sensor channels must be distinct")
     if s.threshold_mode not in ("baseline", "manual"):
         raise ValueError("normalization.threshold_mode must be baseline or manual")
     if s.rolling_window_seconds <= 0:
