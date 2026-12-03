@@ -7,19 +7,27 @@ import numpy as np
 from Speed.filtering_stage import FilterConfig, PerHandFilteringStage
 
 
+def sinusoid_amplitude(signal, time_s, frequency_hz):
+    basis = np.column_stack((
+        np.sin(2 * np.pi * frequency_hz * time_s),
+        np.cos(2 * np.pi * frequency_hz * time_s),
+    ))
+    return float(np.linalg.norm(np.linalg.lstsq(basis, signal, rcond=None)[0]))
+
+
 class FilteringStageTests(unittest.TestCase):
-    def test_bandpass_attenuates_out_of_band_components(self):
+    def test_bandpass_preserves_passband_and_attenuates_stopbands(self):
         fs = 500.0
         t = np.arange(5000) / fs
         wanted = np.sin(2 * np.pi * 80 * t)
-        low_noise = 2 * np.sin(2 * np.pi * 5 * t)
-        high_noise = 2 * np.sin(2 * np.pi * 230 * t)
-        signal = wanted + low_noise + high_noise
+        signal = wanted + 2 * np.sin(2 * np.pi * 5 * t) + 2 * np.sin(2 * np.pi * 230 * t)
         pair = np.column_stack((signal, signal))
         stage = PerHandFilteringStage(fs, FilterConfig(20, 150, 0, 30, 4))
-        result = stage.process(pair).right.filtered_v
-        # Ignore startup transient; compare RMS of the wanted-band and filtered output.
-        self.assertLess(np.std(result[500:] - wanted[500:]), 0.25)
+        result = stage.process(pair).right.filtered_v[:, 0]
+        tail_t = t[500:]
+        self.assertAlmostEqual(sinusoid_amplitude(result[500:], tail_t, 80), 1.0, delta=0.02)
+        self.assertLess(sinusoid_amplitude(result[500:], tail_t, 5), 0.02)
+        self.assertLess(sinusoid_amplitude(result[500:], tail_t, 230), 0.02)
 
     def test_notch_attenuates_mains_frequency(self):
         fs = 500.0
@@ -28,8 +36,10 @@ class FilteringStageTests(unittest.TestCase):
         pair = np.column_stack((signal, signal))
         stage = PerHandFilteringStage(fs, FilterConfig(10, 200, 50, 30, 4))
         result = stage.process(pair).right.filtered_v[:, 0]
-        before = np.std(result[1000:] * np.sin(2 * np.pi * 50 * t[1000:]))
-        self.assertLess(before, 0.08)
+        mains_amplitude = sinusoid_amplitude(result[1000:], t[1000:], 50)
+        wanted_amplitude = sinusoid_amplitude(result[1000:], t[1000:], 80)
+        self.assertLess(mains_amplitude, 0.01)
+        self.assertAlmostEqual(wanted_amplitude, 1.0, delta=0.02)
 
     def test_chunked_processing_matches_single_block(self):
         rng = np.random.default_rng(7)
@@ -48,16 +58,13 @@ class FilteringStageTests(unittest.TestCase):
         t = np.arange(1000) / 500
         right = np.column_stack((np.sin(2*np.pi*40*t), np.sin(2*np.pi*60*t)))
         left = np.column_stack((np.sin(2*np.pi*90*t), np.sin(2*np.pi*110*t)))
-        stage_both = PerHandFilteringStage(500)
-        both = stage_both.process(right, left)
-        stage_right = PerHandFilteringStage(500)
-        only_right = stage_right.process(right).right.filtered_v
+        both = PerHandFilteringStage(500).process(right, left)
+        only_right = PerHandFilteringStage(500).process(right).right.filtered_v
         np.testing.assert_allclose(both.right.filtered_v, only_right, rtol=1e-12, atol=1e-12)
 
     def test_disabled_filter_is_exact_passthrough(self):
         samples = np.arange(40, dtype=float).reshape(20, 2)
-        stage = PerHandFilteringStage(500, FilterConfig(enabled=False))
-        result = stage.process(samples)
+        result = PerHandFilteringStage(500, FilterConfig(enabled=False)).process(samples)
         np.testing.assert_array_equal(result.right.filtered_v, samples)
         self.assertFalse(result.right.filtering_applied)
 
