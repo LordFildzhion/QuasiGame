@@ -122,8 +122,15 @@ class _LivePipelineTransform:
         self.config_path = config_path
         self.settings_path = settings_path
         self.sampling_rate_hz = float(sampling_rate_hz)
-        self.pipeline: LiveEmgPipeline | None = None
-        self.config_signature = ""
+        # Start with the checked-in JSON defaults first. If the UI settings
+        # file is malformed at startup, keep this known-good pipeline alive.
+        base_config, _ = _read_config(
+            self.config_path, Path("__speed_missing_settings__.ini"), self.sampling_rate_hz
+        )
+        self.pipeline: LiveEmgPipeline | None = LiveEmgPipeline(base_config)
+        self.config_signature = json.dumps(
+            base_config, sort_keys=True, separators=(",", ":")
+        )
         self.settings_mtime_ns: int | None = None
         self.recalibration_counter = 0
         self.reload(force=True)
