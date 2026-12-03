@@ -1,11 +1,28 @@
-# SPEED — standalone EMG module
+# SPEED — standalone EMG processing module
 
-SPEED is independent from the Resonance installation.
+SPEED is separated from the Resonance runtime.
 
-- `Speed/`: EMG algorithms, settings, GUI, diagnostics and event detection.
-- `Resonance/`: acquisition, Resonance Python Engine bootstrap and thin Resonance adapter.
+- `Speed/`: signal-processing pipeline, settings, GUI, diagnostics and tests.
+- `Resonance/`: acquisition, Resonance Python Engine bootstrap and a thin adapter.
 - `Bridge/`: game transport.
 
-Launch with `Resonance/SPEED.bat`. Persistent processing settings live in `Speed/config/speed_configurator.json`; generated GUI/runtime files live in `Speed/params/`. The Resonance service profile remains `Resonance/params/speed_two_hands.json`, and the SPEED baseline calibration remains in `Speed/calibration/`.
+## New pipeline foundation
 
-This is a structural separation only. Existing signal processing is preserved for now so we can verify the move independently before redesigning the pipeline. Next we will replace the legacy channel/hand model and implement each processing stage as a separately testable component.
+`pipeline.py` is the first clean stage: validated source input and channel routing only.
+
+Each hand has two independent input channels:
+- flexor
+- extensor
+
+The router returns one two-column sensor pair per hand, with columns always ordered `[flexor, extensor]`. The game-facing concept remains one contraction-event output per hand, but event detection is deliberately not part of this first stage.
+
+The current known right-hand wiring is flexor=66, extensor=67. Left-hand inputs are set to 0 (disabled) until their actual source channel numbers are confirmed. Do not infer those numbers from the right-hand pair.
+
+Input blocks are checked for shape, channel count, numeric finite samples, integer monotonic nanosecond timestamps and matching sampling rate. Values are converted to volts; samples and timestamps are otherwise preserved. No samples are filtered, interpolated, smoothed, or dropped.
+
+The new proposed layout is `config/pipeline_config.json`. The old `speed_configurator.json` and runtime remain temporarily intact so this input-stage refactor can be tested independently before wiring it into Resonance.
+
+Run tests from repository root:
+```bash
+python -m unittest discover -s Speed/tests -p "test_pipeline.py" -v
+```

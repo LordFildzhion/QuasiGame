@@ -1,0 +1,22 @@
+{
+  "source": {
+    "service": "Native_LSL",
+    "stream": "NVX136_Data",
+    "sampling_rate_hz": 500,
+    "input_units": "V"
+  },
+  "hands": {
+    "right": {
+      "flexor": 66,
+      "extensor": 67
+    },
+    "left": {
+      "flexor": 0,
+      "extensor": 0
+    }
+  },
+  "notes": {
+    "channel_numbering": "1-based input channel numbers; 0 means disabled",
+    "stage": "input routing only; no filtering, common-mode suppression, TKEO, envelope or event detection yet"
+  }
+}
