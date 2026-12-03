@@ -1,7 +1,9 @@
-"""Live orchestration for the clean, standalone EMG pipeline.
+"""Streaming orchestration for the independent EMG processing stages.
 
-Stage 1 (common-component cancellation) is deliberately a pass-through. The
-previous implementation depends on legacy code and is not used by this lab.
+Resonance owns acquisition, LSL connectivity, UI and plotting. It supplies
+source blocks to this pipeline and consumes the returned intermediate signals.
+Stage 1 (common-component cancellation) is deliberately a pass-through until
+a clean implementation is independently developed and validated.
 """
 from __future__ import annotations
 
