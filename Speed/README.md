@@ -62,3 +62,35 @@ Run its tests from the repository root:
 ```bash
 PYTHONPATH=. python -m unittest discover -s Speed/tests -p "test_filtering_stage.py" -v
 ```
+
+
+## Stage 3 — Teager-Kaiser energy operator (TKEO)
+
+`tkeo_stage.py` is a new streaming implementation of the discrete operator
+`x[n]^2 - x[n-1] * x[n+1]`. It receives Stage 2 filtered samples and keeps
+separate history for each sensor channel and hand. The operator is signed:
+negative estimates are preserved here rather than silently rectified.
+
+The implementation is causal and emits the estimate for the centre sample
+when the following sample arrives (one-sample latency). The first two output
+positions after reset are zero while the three-sample window is being filled.
+The stage can be disabled for exact pass-through. It does not import legacy
+SPEED processing modules.
+
+## Stage 4 — EMG energy envelope
+
+`envelope_stage.py` receives Stage 3 TKEO values (in V²), rectifies them and
+applies a causal low-pass Butterworth filter. The default rectification is
+`positive` (negative TKEO values are clipped to zero); `absolute` is also
+available. Default low-pass cutoff is 5 Hz with order 2. Filter history is
+independent per sensor channel and hand and is retained across blocks.
+
+The output envelope remains in V². This is an energy envelope, not a voltage
+envelope. Both stages are standalone and are not yet connected to the live
+Resonance runtime or GUI.
+
+Run the new tests from the repository root:
+```bash
+PYTHONPATH=. python -m unittest discover -s Speed/tests -p "test_tkeo_stage.py" -v
+PYTHONPATH=. python -m unittest discover -s Speed/tests -p "test_envelope_stage.py" -v
+```
