@@ -112,6 +112,7 @@ class SpeedControlWindow(QWidget):
         self.output_mode = QComboBox()
         self.output_mode.addItem("Выход интерпретатора (pulses)", "pulses")
         self.output_mode.addItem("После двухканального подавления общей составляющей", "interchannel_cancelled")
+        self.output_mode.addItem("Исходные каналы (до обработки)", "raw")
         self.output_mode.addItem("После Butterworth + Notch", "filtered")
         self.output_mode.addItem("Энергия: TKEO (или квадрат сигнала, если TKEO выключен)", "tkeo")
         self.output_mode.addItem("Огибающая (RMS + сглаживание)", "envelope")
