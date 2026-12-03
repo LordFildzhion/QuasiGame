@@ -1,8 +1,8 @@
 """Resonance adapter for the independent Speed.LiveEmgPipeline.
 
 Resonance owns acquisition and LSL. This adapter only receives Resonance channel
-blocks, calls the processing pipeline, and republishes intermediate stages as
-ordinary Resonance output streams for the existing viewers.
+blocks, calls the processing pipeline, and publishes one stable Resonance output.
+The GUI chooses which intermediate stage is carried by that output.
 """
 from __future__ import annotations
 
@@ -17,17 +17,10 @@ import numpy as np
 from Speed.live_pipeline import LiveEmgPipeline
 
 
-PREVIEW_OUTPUTS = {
-    "raw": "SPEED_pipeline_raw",
-    "common_mode": "SPEED_pipeline_common_mode",
-    "filtered": "SPEED_pipeline_filtered",
-    "tkeo": "SPEED_pipeline_tkeo",
-    "rectified": "SPEED_pipeline_rectified",
-    "envelope": "SPEED_pipeline_envelope",
-    "detector": "SPEED_pipeline_detector",
-    "threshold_high": "SPEED_pipeline_threshold_high",
-    "threshold_low": "SPEED_pipeline_threshold_low",
-    "hand_active": "SPEED_pipeline_hand_active",
+OUTPUT_NAME = "SPEED_signal"
+OUTPUT_STAGES = {
+    "raw", "common_mode", "filtered", "tkeo",
+    "rectified", "envelope", "detector",
 }
 
 
@@ -111,6 +104,11 @@ def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float
         "refractory_ms": get_float("refractory_ms", float(detector.get("refractory_ms", 100.0))),
     })
 
+    output_stage = values.get("output_stage", "envelope").strip()
+    if output_stage not in OUTPUT_STAGES:
+        raise ValueError(f"Invalid SPEED output_stage={output_stage!r}")
+    config["_output_stage"] = output_stage
+
     recalibration_counter = get_int("recalibrate_counter", 0)
     return config, recalibration_counter
 
@@ -127,6 +125,7 @@ class _LivePipelineTransform:
         base_config, _ = _read_config(
             self.config_path, Path("__speed_missing_settings__.ini"), self.sampling_rate_hz
         )
+        self.output_stage = base_config.pop("_output_stage", "envelope")
         self.pipeline: LiveEmgPipeline | None = LiveEmgPipeline(base_config)
         self.config_signature = json.dumps(
             base_config, sort_keys=True, separators=(",", ":")
@@ -145,6 +144,7 @@ class _LivePipelineTransform:
             config, recalibration_counter = _read_config(
                 self.config_path, self.settings_path, self.sampling_rate_hz
             )
+            self.output_stage = config.pop("_output_stage", "envelope")
             signature = json.dumps(config, sort_keys=True, separators=(",", ":"))
 
             if self.pipeline is None or signature != self.config_signature:
@@ -177,16 +177,12 @@ class _LivePipelineTransform:
             np.asarray(channels.TS, dtype=np.int64),
             sampling_rate_hz=self.sampling_rate_hz,
         )
-        output: dict[str, np.ndarray] = {}
-
-        for key in ("raw", "common_mode", "filtered", "tkeo", "rectified",
-                    "envelope", "detector", "threshold_high", "threshold_low"):
-            output[key] = np.column_stack((frame.right[key], frame.left[key]))
-
-        output["hand_active"] = np.column_stack((
-            frame.right["hand_active"], frame.left["hand_active"]
-        ))
-        return output
+        stage = self.output_stage
+        if stage not in OUTPUT_STAGES:
+            stage = "envelope"
+        # One stable Resonance stream carries the currently selected stage.
+        # Channel order is right flexor/extensor, then left flexor/extensor.
+        return np.column_stack((frame.right[stage], frame.left[stage]))
 
 
 def build_live_speed(config_path: str | Path, settings_path: str | Path) -> None:
@@ -202,7 +198,7 @@ def build_live_speed(config_path: str | Path, settings_path: str | Path) -> None
     class _ResonanceLiveTransform(Processor):
         def __init__(self) -> None:
             self._runtime: _LivePipelineTransform | None = None
-            self._output_sis: dict[str, Any] = {}
+            self._output_si: Any | None = None
 
         def prepare(self, channels: db.Channels):
             if not isinstance(channels, db.Channels):
@@ -211,24 +207,17 @@ def build_live_speed(config_path: str | Path, settings_path: str | Path) -> None
             rate = float(channels.SI.samplingRate)
             self._runtime = _LivePipelineTransform(config_file, settings_file, rate)
 
-            for key in PREVIEW_OUTPUTS:
-                channel_count = 2 if key == "hand_active" else 4
-                self._output_sis[key] = si.Channels(
-                    channels=channel_count,
-                    samplingRate=rate,
-                )
-            return tuple(self._output_sis.values())
+            self._output_si = si.Channels(channels=4, samplingRate=rate)
+            return (self._output_si,)
 
         def online(self, channels: db.Channels):
             if self._runtime is None:
                 raise RuntimeError("SPEED live pipeline is not prepared")
 
+            if self._output_si is None:
+                raise RuntimeError("SPEED output stream is not prepared")
             values = self._runtime.process(channels)
-            return tuple(
-                db.Channels(self._output_sis[key], channels.TS, values[key])
-                for key in PREVIEW_OUTPUTS
-            )
+            return (db.Channels(self._output_si, channels.TS, values),)
 
-    streams = _ResonanceLiveTransform().call(resonance.input(0))
-    for key, stream in zip(PREVIEW_OUTPUTS, streams):
-        resonance.createOutput(stream, PREVIEW_OUTPUTS[key])
+    (stream,) = _ResonanceLiveTransform().call(resonance.input(0))
+    resonance.createOutput(stream, OUTPUT_NAME)
