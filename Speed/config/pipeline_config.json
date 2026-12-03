@@ -17,7 +17,7 @@
   },
   "notes": {
     "channel_numbering": "1-based input channel numbers; 0 means disabled",
-    "stage": "input routing plus standalone Stage 2 filtering implementation; runtime chain and GUI integration are not connected yet"
+    "stage": "input routing plus standalone Stage 2 filtering, Stage 3 TKEO and Stage 4 envelope implementations; runtime chain and GUI integration are not connected yet"
   },
   "stages": {
     "filtering": {
@@ -27,6 +27,15 @@
       "notch_hz": 50,
       "notch_q": 30,
       "order": 4
+    },
+    "tkeo": {
+      "enabled": true
+    },
+    "envelope": {
+      "enabled": true,
+      "cutoff_hz": 5,
+      "order": 2,
+      "rectification": "positive"
     }
   }
 }
