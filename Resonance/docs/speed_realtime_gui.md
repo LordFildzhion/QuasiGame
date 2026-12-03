@@ -35,6 +35,7 @@ The GUI's **Диагностический выход Resonance** selector chang
 Diagnostic stages:
 
 - **pulses** — the current contraction-detector output (default interpreter output).
+- **cardiac_cancelled** — the finger channels after optional adaptive wrist-reference cancellation and before the EMG filter.
 - **filtered** — after the Butterworth band-pass and optional notch filter, before TKEO and envelope extraction.
 - **tkeo** — the TKEO energy stage when TKEO is enabled. When TKEO is disabled, this stage is the squared filtered signal used by the envelope calculation.
 - **envelope** — after moving energy averaging, RMS conversion and attack/release smoothing.
@@ -53,4 +54,6 @@ It is applied after the existing Butterworth band-pass and optional notch filter
 
 The diagnostic stream is made available as a Resonance output; the GUI does not force Resonance to open a graph automatically. The user selects `emg_debug_signal` in Resonance's output/graph interface.
 
-A wrist-reference adaptive canceller is not implemented. Wrist channels are currently only selected and monitored.
+The GUI can enable adaptive normalized-LMS subtraction of a same-side wrist reference from each active finger channel. Configure a distinct wrist channel for every active hand before enabling it. The canceller uses a short adaptive FIR reference model; its output is available as the `cardiac_cancelled` diagnostic stage. It is an experimental artifact-reduction option: if the wrist reference is not correlated with the cardiac contamination, it will not remove that contamination, and correlated muscle activity can also be attenuated. Compare recordings with the toggle OFF and ON before using it for control.
+
+The contraction detector estimates its rest threshold from the 95th percentile and a robust median/MAD estimate during quiet calibration, rather than using the single largest calibration sample. It uses a lower release threshold for hysteresis. A contraction event is still published after the signal has stayed below the release threshold for `signal_timeout`; the default is 300 ms, so the event is emitted after the contraction ends rather than at its onset. Keep the muscles relaxed during calibration.
