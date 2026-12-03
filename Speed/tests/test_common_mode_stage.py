@@ -4,8 +4,8 @@ import unittest
 
 import numpy as np
 
-from pipeline import HandInput, InputFrame
-from common_mode_stage import PerHandCommonModeStage
+from Speed.pipeline import HandInput, InputFrame
+from Speed.common_mode_stage import PerHandCommonModeStage
 
 
 class PerHandCommonModeStageTests(unittest.TestCase):
