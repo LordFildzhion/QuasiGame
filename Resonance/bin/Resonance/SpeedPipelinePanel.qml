@@ -221,6 +221,7 @@ GroupBox {
                     TextField {
                         id: filterLowHz
                         text: "20"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Нижняя граница Butterworth band-pass. Должна быть положительной и ниже верхней границы."
                     }
@@ -228,6 +229,7 @@ GroupBox {
                     TextField {
                         id: filterHighHz
                         text: "200"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Верхняя граница Butterworth band-pass. Должна быть выше нижней границы и ниже частоты Найквиста."
                     }
@@ -235,6 +237,7 @@ GroupBox {
                     TextField {
                         id: notchHz
                         text: "50"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Частота режекторного фильтра. 0 отключает Notch; иначе частота должна быть ниже Найквиста."
                     }
@@ -242,6 +245,7 @@ GroupBox {
                     TextField {
                         id: notchQ
                         text: "30"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Добротность режекторного фильтра. Чем выше Q, тем уже полоса подавления."
                     }
@@ -249,6 +253,7 @@ GroupBox {
                     TextField {
                         id: filterOrder
                         text: "4"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Порядок Butterworth band-pass, целое число от 1 до 10."
                     }
@@ -265,6 +270,7 @@ GroupBox {
                     TextField {
                         id: envelopeCutoffHz
                         text: "5"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Частота среза низкочастотного фильтра огибающей. Должна быть между 0 и Найквистом."
                     }
@@ -272,6 +278,7 @@ GroupBox {
                     TextField {
                         id: envelopeOrder
                         text: "2"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Порядок Butterworth low-pass для огибающей, целое число от 1 до 10."
                     }
@@ -295,6 +302,7 @@ GroupBox {
                     TextField {
                         id: baselineSeconds
                         text: "1"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Длительность начального участка покоя для оценки медианы и MAD. Во время этого участка мышцы должны быть расслаблены."
                     }
@@ -302,6 +310,7 @@ GroupBox {
                     TextField {
                         id: onsetSigma
                         text: "4"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Множитель робастного шума для верхнего порога включения."
                     }
@@ -309,6 +318,7 @@ GroupBox {
                     TextField {
                         id: offsetSigma
                         text: "2"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Множитель робастного шума для нижнего порога выключения; должен быть меньше onset sigma."
                     }
@@ -316,6 +326,7 @@ GroupBox {
                     TextField {
                         id: minThresholdV2
                         text: "1e-12"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Нижняя граница порогов в единицах V², защищает от нулевой оценки шума."
                     }
@@ -323,6 +334,7 @@ GroupBox {
                     TextField {
                         id: minOnMs
                         text: "25"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Минимальная длительность превышения верхнего порога для регистрации начала сокращения."
                     }
@@ -330,6 +342,7 @@ GroupBox {
                     TextField {
                         id: minOffMs
                         text: "60"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Минимальная длительность ниже нижнего порога для завершения сокращения."
                     }
@@ -337,6 +350,7 @@ GroupBox {
                     TextField {
                         id: refractoryMs
                         text: "100"
+                        Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Период после выключения, в течение которого новый onset не регистрируется."
                     }
