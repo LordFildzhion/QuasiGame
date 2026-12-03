@@ -7,9 +7,8 @@ from pathlib import Path
 
 from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import (
-    QApplication, QCheckBox, QFormLayout, QGroupBox, QHBoxLayout,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QRadioButton,
-    QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
 
@@ -25,6 +24,7 @@ class SpeedControlWindow(QWidget):
 
         with self.config_path.open("r", encoding="utf-8-sig") as file:
             config = json.load(file)
+        self.config = config
         filt = config.get("filter", {})
         channels = config.get("channels", {})
 
@@ -82,17 +82,22 @@ class SpeedControlWindow(QWidget):
         buttons.addWidget(recalibrate_button)
         outer.addLayout(buttons)
 
-        monitor_box = QGroupBox("Монитор сигнала")
+        monitor_box = QGroupBox("Диагностический выход Resonance")
         monitor_layout = QVBoxLayout(monitor_box)
-        mode_layout = QHBoxLayout()
-        self.raw_mode = QRadioButton("Входной сигнал")
-        self.filtered_mode = QRadioButton("Отфильтрованная огибающая / TKEO")
-        self.filtered_mode.setChecked(True)
-        mode_layout.addWidget(self.raw_mode)
-        mode_layout.addWidget(self.filtered_mode)
-        monitor_layout.addLayout(mode_layout)
-        self.readout = QLabel("Ожидание данных SPEED…")
-        self.readout.setTextInteractionFlags(self.readout.textInteractionFlags())
+        self.output_mode = QComboBox()
+        self.output_mode.addItem("Выход интерпретатора (pulses)", "pulses")
+        self.output_mode.addItem("После Butterworth + Notch", "filtered")
+        self.output_mode.addItem("После TKEO", "tkeo")
+        self.output_mode.addItem("Огибающая (RMS + сглаживание)", "envelope")
+        selected_mode = config.get("diagnostics", {}).get("default_output", "pulses")
+        selected_index = self.output_mode.findData(selected_mode)
+        self.output_mode.setCurrentIndex(max(0, selected_index))
+        monitor_layout.addWidget(self.output_mode)
+        self.readout = QLabel(
+            "Выход Resonance: emg_debug_signal (2 канала: левая / правая рука). "
+            "Выбери этот поток в Resonance и открой его график."
+        )
+        self.readout.setWordWrap(True)
         monitor_layout.addWidget(self.readout)
         outer.addWidget(monitor_box)
 
@@ -127,6 +132,17 @@ class SpeedControlWindow(QWidget):
         )
         temporary.replace(self.control_path)
 
+    def _write_persistent_config(self, payload: dict) -> None:
+        self.config.setdefault("filter", {}).update(payload["filter"])
+        self.config.setdefault("channels", {}).update(payload["channels"])
+        self.config.setdefault("diagnostics", {})["default_output"] = payload["display_mode"]
+        temporary = self.config_path.with_suffix(".tmp")
+        temporary.write_text(
+            json.dumps(self.config, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        temporary.replace(self.config_path)
+
     def apply_settings(self, show_message: bool = True) -> None:
         try:
             payload = {
@@ -146,8 +162,30 @@ class SpeedControlWindow(QWidget):
                     "right_wrist_channel": self._number("right_wrist_channel", int),
                 },
                 "recalibrate": self.recalibration,
-                "display_mode": "raw" if self.raw_mode.isChecked() else "filtered",
+                "display_mode": self.output_mode.currentData(),
             }
+            low, high = payload["filter"]["low_hz"], payload["filter"]["high_hz"]
+            fs = float(self.config.get("source", {}).get("sampling_rate_hz", 0))
+            if not (0 < low < high < fs / 2):
+                raise ValueError("Нужно 0 < low_hz < high_hz < частоты Найквиста")
+            if payload["filter"]["notch_hz"] < 0 or payload["filter"]["notch_hz"] >= fs / 2:
+                raise ValueError("notch_hz должен быть 0 или ниже частоты Найквиста")
+            if payload["filter"]["order"] < 1 or any(
+                payload["filter"][key] <= 0 for key in ("rms_window_ms", "attack_ms", "release_ms", "notch_q")
+            ):
+                raise ValueError("Порядок и временные параметры фильтра должны быть положительными")
+            wrist = [
+                payload["channels"]["left_wrist_channel"],
+                payload["channels"]["right_wrist_channel"],
+            ]
+            fingers = [
+                int(self.config.get("channels", {}).get("left_channel", 0)),
+                int(self.config.get("channels", {}).get("right_channel", 0)),
+            ]
+            active = [value for value in wrist + fingers if value]
+            if any(value < 0 for value in wrist) or len(active) != len(set(active)):
+                raise ValueError("Номера каналов должны быть неотрицательными и не совпадать")
+            self._write_persistent_config(payload)
             self._write_control(payload)
             self.status_label.setText(
                 "Настройки отправлены обработчику. После изменения фильтра "
@@ -167,24 +205,17 @@ class SpeedControlWindow(QWidget):
         try:
             with self.status_path.open("r", encoding="utf-8") as file:
                 status = json.load(file)
-            if self.raw_mode.isChecked():
-                left, right = status["left_raw"], status["right_raw"]
-                label = "Вход finger (V)"
-            else:
-                left, right = status["left_filtered"], status["right_filtered"]
-                label = "Отфильтрованная огибающая (V)"
-            self.readout.setText(
-                f"{label}\n"
-                f"Левая рука:  {left:+.6e}\n"
-                f"Правая рука: {right:+.6e}\n"
-                f"TKEO: {'ON' if status['tkeo_enabled'] else 'OFF'}\n"
-                f"Wrist каналы L/R: {status['left_wrist_channel']} / "
-                f"{status['right_wrist_channel']}\n"
-                f"Wrist raw L/R: {status.get('left_wrist_raw', 0.0):+.3e} / "
-                f"{status.get('right_wrist_raw', 0.0):+.3e} V"
+            mode = status.get("display_mode", "ожидание")
+            self.status_label.setText(
+                f"SPEED работает. Диагностический поток: emg_debug_signal. "
+                f"Применённый этап: {mode}. TKEO: "
+                f"{'ON' if status.get('tkeo_enabled') else 'OFF'}."
             )
-        except (OSError, ValueError, KeyError):
-            pass
+        except (OSError, ValueError):
+            self.status_label.setText(
+                "Ожидание данных SPEED. После запуска сервиса должен появиться "
+                "поток emg_debug_signal."
+            )
 
 
 def main() -> None:
