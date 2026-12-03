@@ -94,3 +94,44 @@ Run the new tests from the repository root:
 PYTHONPATH=. python -m unittest discover -s Speed/tests -p "test_tkeo_stage.py" -v
 PYTHONPATH=. python -m unittest discover -s Speed/tests -p "test_envelope_stage.py" -v
 ```
+
+
+## Stage 5 — adaptive contraction detector
+
+`contraction_detector_stage.py` detects muscle activation from the Stage 4
+energy envelope. It is a causal, streaming CFAR-style double-threshold detector,
+not a single fixed amplitude comparison:
+
+- Each muscle channel has its own rolling rest baseline.
+- Baseline centre and spread are estimated robustly with median and MAD
+  (MAD is scaled to a standard-deviation estimate).
+- The onset threshold is higher than the offset threshold (hysteresis).
+- An onset must remain above threshold for `min_on_ms`; release must remain
+  below the lower threshold for `min_off_ms`.
+- A refractory interval suppresses immediate retriggering.
+- Baseline adaptation is frozen around a candidate contraction and while
+  the channel is active, reducing the chance that a contraction is learned as
+  the new resting level.
+- Flexor and extensor have independent states. The hand emits one onset event
+  when either channel becomes active; channel-level activity is still exposed.
+
+The first `baseline_seconds` of each enabled channel are used as rest
+calibration. Keep the muscles relaxed during this initial period. The detector
+reports the onset sample backdated to the first above-threshold sample, while
+the event is emitted only after the minimum-on confirmation interval. This
+adds confirmation latency but avoids reacting to short spikes.
+
+Default settings are under `stages.contraction_detector` in
+`config/pipeline_config.json`: 1 s baseline, 4-MAD onset, 2-MAD offset,
+25 ms minimum onset, 60 ms minimum release and 100 ms refractory interval.
+The absolute threshold floor is expressed in V² because the input is the
+TKEO-derived energy envelope.
+
+Run tests from the repository root:
+```bash
+PYTHONPATH=. python -m unittest discover -s Speed/tests -p "test_contraction_detector_stage.py" -v
+```
+
+This is a standalone Stage 5 implementation. It is not yet connected to
+Resonance or the GUI. Thresholds and timing should be tuned against actual
+recordings from the NVX136 sensors before relying on it for gameplay.
