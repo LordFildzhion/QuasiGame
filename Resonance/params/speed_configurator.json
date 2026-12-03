@@ -37,6 +37,9 @@
     "calibration_seconds": 5,
     "signal_timeout": 0.3
   },
+  "artifact_cancellation": {
+    "cardiac_enabled": false
+  },
   "diagnostics": {
     "default_output": "pulses"
   }
