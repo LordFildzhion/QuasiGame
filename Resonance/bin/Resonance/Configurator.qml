@@ -114,7 +114,11 @@ ApplicationWindow
         if (!pv.controller || !pv.controller.toJson)
             return false
         var json = pv.controller.toJson()
-        return !!json && String(json.name || "").toLowerCase().indexOf("speed") >= 0
+        if (!json)
+            return false
+        var serviceLabel = String(json.name || "") + " "
+                         + String(locator.serviceNameByUuid(json.uid) || "")
+        return serviceLabel.toLowerCase().indexOf("speed") >= 0
     }
 
     function findStreamControlByName(name, parentIndex) {
