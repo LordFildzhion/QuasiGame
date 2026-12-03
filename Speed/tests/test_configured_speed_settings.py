@@ -191,7 +191,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         self.assertEqual(np.count_nonzero(pulses), 2)
 
     def test_baseline_preserves_calibrated_thresholds_and_mains_settings(self):
-        report = json.loads((ROOT / "Resonance" / "calib" / "emg_baseline.json").read_text(encoding="utf-8"))
+        report = json.loads((ROOT / "Speed" / "calibration" / "emg_baseline.json").read_text(encoding="utf-8"))
         report["config"]["mains_canceller"]["adaptation_rate"] = 0.03
         settings = self.baseline_settings(report)
         with TemporaryDirectory() as directory:
@@ -250,7 +250,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             with self.assertRaises(FileNotFoundError):
                 new_interpreter(replace(self.settings, threshold_mode="baseline"), Path(directory) / "missing.json")
-        path = ROOT / "Resonance" / "calib" / "emg_baseline.json"
+        path = ROOT / "Speed" / "calibration" / "emg_baseline.json"
         report = json.loads(path.read_text(encoding="utf-8"))
         settings = replace(self.baseline_settings(report), left_channel=1)
         with self.assertRaisesRegex(ValueError, "only supports original channels"):
@@ -306,7 +306,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
                           side_effect=lambda path, baseline: parsed.append(read_settings(path))) as build:
                 exec(compile(code, "speed_two_hands.json:code", "exec"), {})
                 build.assert_called_once_with(root.parent / "Speed/config/speed_configurator.json",
-                                              root / "calib/emg_baseline.json")
+                                              root.parent / "Speed/calibration/emg_baseline.json")
             self.assertEqual(parsed, [self.settings])
 
     def test_shipped_profile_does_not_fall_back_to_txt_without_json(self):
