@@ -113,6 +113,19 @@ class LiveSpeedAdapterTests(unittest.TestCase):
         timestamps = indices.astype(np.int64) * 2_000_000
         return ChannelBlock(data, timestamps)
 
+
+    def test_invalid_initial_ui_settings_fall_back_to_json_defaults(self):
+        self.settings_path.write_text(
+            "[pipeline]\\nfilter_low_hz=not-a-number\\n",
+            encoding="utf-8",
+        )
+        runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
+
+        self.assertIsNotNone(runtime.pipeline)
+        self.assertEqual(runtime.pipeline.filtering.config.low_hz, 20.0)
+        values = runtime.process(self.block(0))
+        self.assertEqual(values["raw"].shape, (100, 4))
+
     def test_adapter_returns_all_resonance_preview_stream_arrays(self):
         runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
         values = runtime.process(self.block(0))
