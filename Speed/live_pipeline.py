@@ -2,8 +2,9 @@
 
 Resonance owns acquisition, LSL connectivity, UI and plotting. It supplies
 source blocks to this pipeline and consumes the returned intermediate signals.
-Stage 1 (common-component cancellation) is deliberately a pass-through until
-a clean implementation is independently developed and validated.
+Stage 1 optionally applies the experimental per-hand NLMS common-component
+canceller. It is disabled by default because correlated muscle activity may
+also be useful EMG.
 """
 from __future__ import annotations
 
