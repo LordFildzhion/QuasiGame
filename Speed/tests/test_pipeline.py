@@ -35,7 +35,7 @@ class InputRouterTests(unittest.TestCase):
         np.testing.assert_array_equal(frame.left.samples_v, np.zeros((3, 2)))
 
     def test_rejects_too_few_source_channels(self):
-        with self.assertRaisesRegex(ValueError, "requires channel 67"):
+        with self.assertRaisesRegex(ValueError, "requires channel 69"):
             self.router.process(np.zeros((10, 66)), np.arange(10, dtype=np.int64))
 
     def test_rejects_nan_instead_of_creating_a_gap(self):
