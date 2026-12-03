@@ -11,8 +11,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from common_mode import CommonModeCanceller
-from pipeline import HandInput, InputFrame
+try:
+    from .common_mode import CommonModeCanceller
+    from .pipeline import HandInput, InputFrame
+except ImportError:
+    from common_mode import CommonModeCanceller
+    from pipeline import HandInput, InputFrame
 
 
 @dataclass(frozen=True)
