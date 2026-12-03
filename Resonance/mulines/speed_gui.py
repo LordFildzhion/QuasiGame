@@ -87,7 +87,7 @@ class SpeedControlWindow(QWidget):
         self.output_mode = QComboBox()
         self.output_mode.addItem("Выход интерпретатора (pulses)", "pulses")
         self.output_mode.addItem("После Butterworth + Notch", "filtered")
-        self.output_mode.addItem("После TKEO", "tkeo")
+        self.output_mode.addItem("Энергия: TKEO (или квадрат сигнала, если TKEO выключен)", "tkeo")
         self.output_mode.addItem("Огибающая (RMS + сглаживание)", "envelope")
         selected_mode = config.get("diagnostics", {}).get("default_output", "pulses")
         selected_index = self.output_mode.findData(selected_mode)
