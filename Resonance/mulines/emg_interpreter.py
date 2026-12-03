@@ -153,6 +153,8 @@ class StreamingEMGFrontEnd:
         self._rms_zi: np.ndarray | None = None
         self._smoothed = np.zeros(2, dtype=np.float64)
         self._last_timestamp_ns: int | None = None
+        if self._tkeo is not None:
+            self._tkeo.reset()
 
     def _reset_signal_state(self) -> None:
         self._sos_zi = None
