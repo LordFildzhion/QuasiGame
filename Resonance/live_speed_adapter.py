@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import configparser
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +45,10 @@ def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float
     values = settings["pipeline"] if settings.has_section("pipeline") else {}
 
     def get_int(key: str, default: int) -> int:
-        return int(values.get(key, default))
+        raw = float(values.get(key, default))
+        if not math.isfinite(raw) or not raw.is_integer():
+            raise ValueError(f"Setting {key} must be a finite integer")
+        return int(raw)
 
     def get_float(key: str, default: float) -> float:
         return float(values.get(key, default))
