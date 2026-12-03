@@ -430,11 +430,11 @@ Item {
                 Layout.fillWidth: true
                 Button {
                     text: "Применить настройки"
-                    onClicked: root.saveSettings()
+                    onClicked: settingsWindow.saveSettings()
                 }
                 Button {
                     text: "Перекалибровать детектор"
-                    onClicked: root.recalibrate()
+                    onClicked: settingsWindow.recalibrate()
                 }
             }
 
