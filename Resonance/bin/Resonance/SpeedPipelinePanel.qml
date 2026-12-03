@@ -9,10 +9,19 @@ Item {
     implicitWidth: 250
     implicitHeight: 44
     signal previewRequested(int viewerIndex, string streamName)
-    // quickStimulus.bat always starts Configurator with cwd=Resonance/bin.
-    // Keep this as a relative file URL: Qt.resolvedUrl() would resolve against
-    // the embedded qrc URL of this QML file, not the project filesystem.
-    readonly property url settingsFileUrl: "file:../../Speed/config/pipeline_settings.ini"
+    // quickStimulus.bat launches the executable by absolute path. Use argv[0]
+    // to derive the project settings path instead of relying on QML's qrc URL
+    // or on the process working directory.
+    readonly property url settingsFileUrl: {
+        const args = Qt.application.arguments
+        const executablePath = String(args.length > 0 ? args[0] : "").replace(/\\/g, "/")
+        const separator = executablePath.lastIndexOf("/")
+        if (separator < 0 || !/^[A-Za-z]:\//.test(executablePath))
+            return ""
+        const executableDirectory = executablePath.substring(0, separator)
+        return "file:///" + encodeURI(
+            executableDirectory + "/../../Speed/config/pipeline_settings.ini")
+    }
 
     ToolButton {
         anchors.fill: parent
@@ -60,11 +69,15 @@ Item {
     }
 
     function loadSettings() {
-        // Refresh QSettings from disk before populating the controls. This is
-        // important because SPEED and the panel both access the same INI file.
+        if (root.settingsFileUrl.toString() === "") {
+            statusLabel.text = "Не удалось определить абсолютный путь к pipeline_settings.ini. Аргументы запуска: "
+                    + Qt.application.arguments.join(" ")
+            console.error("SPEED panel: quickStimulus executable path is missing from argv[0]")
+            return
+        }
+        // Refresh QSettings from the exact file used by the Python adapter.
         settings.sync()
-        console.log("SPEED panel: settings location =", settings.location.toString(),
-                    "cwd-relative to Resonance/bin; expected project Speed/config/pipeline_settings.ini")
+        console.log("SPEED panel: absolute settings location =", settings.location.toString())
         const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector", "hand_strength"]
         const selectedStage = String(settings.value("output_stage", "envelope"))
         outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
@@ -189,13 +202,57 @@ Item {
         settings.setValue("refractory_ms", Number(refractoryMs.text))
         settings.sync()
 
-        const savedFlexor = Number(settings.value("right_flexor", -1))
-        const savedExtensor = Number(settings.value("right_extensor", -1))
-        if (savedFlexor !== rf || savedExtensor !== re) {
-            statusLabel.text = "Ошибка записи pipeline_settings.ini: перечитай значения и попробуй снова."
-            return false
+        // Read every written setting back from disk. This catches a wrong
+        // location/category instead of reporting success after writing elsewhere.
+        const expectedSettings = [
+            ["right_flexor", rf, "number"],
+            ["right_extensor", re, "number"],
+            ["left_flexor", lf, "number"],
+            ["left_extensor", le, "number"],
+            ["input_units", inputUnits.currentText, "string"],
+            ["output_stage", outputStage.currentValue, "string"],
+            ["common_mode_enabled", commonModeEnabled.checked, "boolean"],
+            ["common_mode_algorithm", commonModeAlgorithm.currentValue, "string"],
+            ["common_mode_car_strength", carStrength, "number"],
+            ["filtering_enabled", filteringEnabled.checked, "boolean"],
+            ["filter_low_hz", Number(filterLowHz.text), "number"],
+            ["filter_high_hz", Number(filterHighHz.text), "number"],
+            ["notch_hz", Number(notchHz.text), "number"],
+            ["notch_q", Number(notchQ.text), "number"],
+            ["filter_order", Number(filterOrder.text), "number"],
+            ["tkeo_enabled", tkeoEnabled.checked, "boolean"],
+            ["envelope_enabled", envelopeEnabled.checked, "boolean"],
+            ["envelope_cutoff_hz", Number(envelopeCutoffHz.text), "number"],
+            ["envelope_order", Number(envelopeOrder.text), "number"],
+            ["rectification", rectification.currentText, "string"],
+            ["detector_enabled", detectorEnabled.checked, "boolean"],
+            ["baseline_seconds", Number(baselineSeconds.text), "number"],
+            ["onset_sigma", Number(onsetSigma.text), "number"],
+            ["offset_sigma", Number(offsetSigma.text), "number"],
+            ["min_threshold_v2", Number(minThresholdV2.text), "number"],
+            ["min_on_ms", Number(minOnMs.text), "number"],
+            ["min_off_ms", Number(minOffMs.text), "number"],
+            ["refractory_ms", Number(refractoryMs.text), "number"]
+        ]
+        for (let i = 0; i < expectedSettings.length; ++i) {
+            const item = expectedSettings[i]
+            let actual
+            if (item[2] === "boolean")
+                actual = settingBool(item[0], !item[1])
+            else if (item[2] === "number")
+                actual = Number(settings.value(item[0], NaN))
+            else
+                actual = String(settings.value(item[0], "__missing__"))
+            if (actual !== item[1]) {
+                statusLabel.text = "Ошибка проверки записи параметра " + item[0]
+                        + " в " + settings.location.toString() + ". Настройки не подтверждены."
+                console.error("SPEED panel: settings read-back mismatch", item[0],
+                              "expected =", item[1], "actual =", actual)
+                return false
+            }
         }
-        statusLabel.text = "Сохранено в Speed/config/pipeline_settings.ini. SPEED применит изменения автоматически на следующем блоке данных."
+        statusLabel.text = "Сохранено и проверено: " + settings.location.toString()
+                + ". SPEED применит изменения автоматически на следующем блоке данных."
         return true
     }
 
