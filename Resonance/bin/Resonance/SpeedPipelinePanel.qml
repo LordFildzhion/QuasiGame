@@ -9,23 +9,16 @@ Item {
     implicitWidth: 250
     implicitHeight: 44
     signal previewRequested(int viewerIndex, string streamName)
-    // quickStimulus.bat launches the executable by absolute path. Use argv[0]
-    // to derive the project settings path instead of relying on QML's qrc URL
-    // or on the process working directory.
     readonly property url settingsFileUrl: {
-        const args = Qt.application.arguments
-        // Normalize visually identical Cyrillic "С" and whitespace after the Windows drive colon.
-        let executablePath = String(args.length > 0 ? args[0] : "").trim().replace(/\\/g, "/")
-        executablePath = executablePath.replace(/^([A-Za-z\u0421\u0441]):\s*\//, function(match, drive) {
-            const normalizedDrive = (drive === "\u0421" || drive === "\u0441") ? "C" : drive
-            return normalizedDrive + ":/"
-        })
-        const separator = executablePath.lastIndexOf("/")
-        if (separator < 0 || !/^[A-Za-z]:\//.test(executablePath))
-            return ""
-        const executableDirectory = executablePath.substring(0, separator)
-        return "file:///" + encodeURI(
-            executableDirectory + "/../../Speed/config/pipeline_settings.ini")
+        const settingsFromBin = "../../Speed/config/pipeline_settings.ini"
+        const panelSettingsUrl = Qt.resolvedUrl("../" + settingsFromBin)
+        if (panelSettingsUrl.toString().startsWith("file://"))
+            return panelSettingsUrl
+
+        // A qrc panel has no filesystem directory. env.bat puts this install's bin on PATH.
+        const executable = StandardPaths.findExecutable(Qt.application.arguments[0] || "").toString()
+                || StandardPaths.findExecutable("quickStimulus.exe").toString()
+        return executable ? new URL(settingsFromBin, executable).href : ""
     }
 
     ToolButton {
@@ -73,13 +66,17 @@ Item {
         return Boolean(defaultValue)
     }
 
+    function ensureSettingsLocation() {
+        if (root.settingsFileUrl.toString() !== "")
+            return true
+        statusLabel.text = "Не удалось определить путь к Speed/config/pipeline_settings.ini. Открой конфигуратор через Resonance/configurator.bat."
+        console.error("SPEED panel: cannot locate settings from", Qt.resolvedUrl("."), Qt.application.arguments)
+        return false
+    }
+
     function loadSettings() {
-        if (root.settingsFileUrl.toString() === "") {
-            statusLabel.text = "Не удалось определить абсолютный путь к pipeline_settings.ini. Аргументы запуска: "
-                    + Qt.application.arguments.join(" ")
-            console.error("SPEED panel: quickStimulus executable path is missing from argv[0]")
+        if (!ensureSettingsLocation())
             return
-        }
         // Refresh QSettings from the exact file used by the Python adapter.
         settings.sync()
         console.log("SPEED panel: absolute settings location =", settings.location.toString())
@@ -132,6 +129,8 @@ Item {
     }
 
     function saveSettings() {
+        if (!ensureSettingsLocation())
+            return false
         const channelFields = [rightFlexor, rightExtensor, leftFlexor, leftExtensor]
         const channelValues = []
         for (let i = 0; i < channelFields.length; ++i) {
