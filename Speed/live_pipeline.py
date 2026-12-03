@@ -1,0 +1,160 @@
+"""Live orchestration for the clean, standalone EMG pipeline.
+
+Stage 1 (common-component cancellation) is deliberately a pass-through. The
+previous implementation depends on legacy code and is not used by this lab.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Mapping
+
+import numpy as np
+
+try:
+    from .pipeline import InputRouter, layout_from_dict
+    from .filtering_stage import FilterConfig, PerHandFilteringStage
+    from .tkeo_stage import PerHandTkeoStage, TkeoConfig
+    from .envelope_stage import EnvelopeConfig, PerHandEnvelopeStage
+    from .contraction_detector_stage import DetectorConfig, PerHandContractionDetector
+except ImportError:
+    from pipeline import InputRouter, layout_from_dict
+    from filtering_stage import FilterConfig, PerHandFilteringStage
+    from tkeo_stage import PerHandTkeoStage, TkeoConfig
+    from envelope_stage import EnvelopeConfig, PerHandEnvelopeStage
+    from contraction_detector_stage import DetectorConfig, PerHandContractionDetector
+
+
+PREVIEW_STAGES = (
+    "raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector"
+)
+
+
+@dataclass(frozen=True)
+class PipelineResult:
+    timestamps_ns: np.ndarray
+    right: Mapping[str, np.ndarray]
+    left: Mapping[str, np.ndarray]
+    detection: Any
+    sampling_rate_hz: float
+    detector_ready: Mapping[str, bool]
+
+
+class LiveEmgPipeline:
+    """Stateful streaming chain. Call process once for every contiguous LSL block."""
+
+    def __init__(self, config: Mapping[str, Any]) -> None:
+        self.config = dict(config)
+        self.layout = layout_from_dict(self.config)
+        self.sampling_rate_hz = self.layout.sampling_rate_hz
+        stages = self.config.get("stages", {})
+        if not isinstance(stages, Mapping):
+            raise ValueError("stages must be a JSON object")
+
+        f = dict(stages.get("filtering", {}))
+        self.filtering = PerHandFilteringStage(
+            self.sampling_rate_hz,
+            FilterConfig(
+                low_hz=float(f.get("low_hz", 20.0)),
+                high_hz=float(f.get("high_hz", 200.0)),
+                notch_hz=float(f.get("notch_hz", 50.0)),
+                notch_q=float(f.get("notch_q", 30.0)),
+                order=int(f.get("order", 4)),
+                enabled=bool(f.get("enabled", True)),
+            ),
+        )
+        t = dict(stages.get("tkeo", {}))
+        self.tkeo = PerHandTkeoStage(TkeoConfig(enabled=bool(t.get("enabled", True))))
+        e = dict(stages.get("envelope", {}))
+        self.envelope = PerHandEnvelopeStage(
+            self.sampling_rate_hz,
+            EnvelopeConfig(
+                cutoff_hz=float(e.get("cutoff_hz", 5.0)),
+                order=int(e.get("order", 2)),
+                rectification=str(e.get("rectification", "positive")),
+                enabled=bool(e.get("enabled", True)),
+            ),
+        )
+        d = dict(stages.get("contraction_detector", {}))
+        # The detector is meaningful only for the expected TKEO energy envelope.
+        # If either upstream stage is bypassed, leave detection inactive rather
+        # than silently applying V^2 thresholds to a signal in different units.
+        detector_dependencies_ok = (
+            bool(t.get("enabled", True)) and bool(e.get("enabled", True))
+        )
+        self.detector_dependencies_ok = detector_dependencies_ok
+        self.detector = PerHandContractionDetector(
+            self.sampling_rate_hz,
+            DetectorConfig(
+                baseline_seconds=float(d.get("baseline_seconds", 1.0)),
+                onset_sigma=float(d.get("onset_sigma", 4.0)),
+                offset_sigma=float(d.get("offset_sigma", 2.0)),
+                min_threshold_v2=float(d.get("min_threshold_v2", 1e-12)),
+                min_on_ms=float(d.get("min_on_ms", 25.0)),
+                min_off_ms=float(d.get("min_off_ms", 60.0)),
+                refractory_ms=float(d.get("refractory_ms", 100.0)),
+                enabled=bool(d.get("enabled", True)) and detector_dependencies_ok,
+            ),
+        )
+        self.router = InputRouter(self.layout)
+
+    def reset(self) -> None:
+        """Reset all streaming state after a source discontinuity or config change."""
+        self.filtering.reset()
+        self.tkeo.reset()
+        self.envelope.reset()
+        self.detector.reset()
+
+    def recalibrate(self) -> None:
+        """Restart only the detector's quiet-baseline calibration."""
+        self.detector.reset()
+
+    @staticmethod
+    def _hand_preview(raw: np.ndarray, filtered: np.ndarray, tkeo: np.ndarray,
+                      rectified: np.ndarray, envelope: np.ndarray,
+                      detection: Any) -> dict[str, np.ndarray]:
+        return {
+            "raw": np.asarray(raw).copy(),
+            # Explicit bypass: never imports or invokes the legacy common_mode.py.
+            "common_mode": np.asarray(raw).copy(),
+            "filtered": np.asarray(filtered).copy(),
+            "tkeo": np.asarray(tkeo).copy(),
+            "rectified": np.asarray(rectified).copy(),
+            "envelope": np.asarray(envelope).copy(),
+            "detector": np.asarray(detection.channel_active, dtype=np.float64),
+            "threshold_high": np.asarray(detection.threshold_high_v2).copy(),
+            "threshold_low": np.asarray(detection.threshold_low_v2).copy(),
+            "hand_active": np.asarray(detection.active, dtype=np.float64),
+        }
+
+    def process(self, samples: np.ndarray, timestamps_ns: np.ndarray,
+                sampling_rate_hz: float | None = None) -> PipelineResult:
+        source = self.router.process(samples, timestamps_ns, sampling_rate_hz)
+        filtered = self.filtering.process(
+            source.right.samples_v,
+            source.left.samples_v if source.left.enabled else None,
+        )
+        tkeo = self.tkeo.process(filtered)
+        envelope = self.envelope.process(tkeo)
+        detection = self.detector.process(envelope)
+
+        right = self._hand_preview(
+            source.right.samples_v, filtered.right.filtered_v,
+            tkeo.right.tkeo_v2, envelope.right.rectified_v2,
+            envelope.right.envelope_v2, detection.right,
+        )
+        left = self._hand_preview(
+            source.left.samples_v, filtered.left.filtered_v,
+            tkeo.left.tkeo_v2, envelope.left.rectified_v2,
+            envelope.left.envelope_v2, detection.left,
+        )
+        return PipelineResult(
+            timestamps_ns=source.timestamps_ns,
+            right=right,
+            left=left,
+            detection=detection,
+            sampling_rate_hz=self.sampling_rate_hz,
+            detector_ready={
+                "right": detection.right.ready,
+                "left": detection.left.ready,
+            },
+        )
