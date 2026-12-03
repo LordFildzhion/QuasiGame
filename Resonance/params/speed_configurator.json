@@ -36,5 +36,8 @@
   "event_detection": {
     "calibration_seconds": 5,
     "signal_timeout": 0.3
+  },
+  "diagnostics": {
+    "default_output": "pulses"
   }
 }
