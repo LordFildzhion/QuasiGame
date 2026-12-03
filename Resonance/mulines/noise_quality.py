@@ -175,7 +175,10 @@ class AdaptiveMainsCanceller:
 
             if timestamps is not None and self._last_timestamp_ns is not None:
                 delta = int(timestamps[index]) - self._last_timestamp_ns
-                if delta <= 0 or delta > self._gap_limit_ns:
+                if delta <= 0:
+                    cleaned[index] = np.nan
+                    continue
+                if delta > self._gap_limit_ns:
                     self._reset_after_gap()
                     self._last_timestamp_ns = None
 
@@ -520,7 +523,9 @@ class SignalQualityMonitor:
         for row in range(raw.shape[0]):
             if timestamps is not None and self._last_timestamp_ns is not None:
                 delta = int(timestamps[row]) - self._last_timestamp_ns
-                if delta <= 0 or delta > self._gap_limit_ns:
+                if delta <= 0:
+                    continue
+                if delta > self._gap_limit_ns:
                     self.reset()
 
             finite = np.isfinite(raw[row]) & np.isfinite(residual[row])
