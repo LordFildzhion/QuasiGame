@@ -237,7 +237,7 @@ def validate_settings(settings: SpeedSettings) -> None:
     ) if channel]
     if len(active_channels) != len(set(active_channels)):
         raise ValueError("Finger and wrist sensor channels must be distinct")
-    if s.display_mode not in ("pulses", "filtered", "tkeo", "envelope", "interchannel_cancelled", "cardiac_cancelled"):
+    if s.display_mode not in ("pulses", "raw", "filtered", "tkeo", "envelope", "interchannel_cancelled", "cardiac_cancelled"):
         raise ValueError("diagnostics.default_output must be pulses, filtered, tkeo, envelope or interchannel_cancelled")
     if s.threshold_mode not in ("baseline", "manual"):
         raise ValueError("normalization.threshold_mode must be baseline or manual")
@@ -495,6 +495,7 @@ class ConfiguredSpeedProcessor:
         for channel, index in enumerate(s.source_indices):
             if index is not None:
                 selected[:, channel] = raw[:, index] * s.unit_scale
+        raw_stage = selected.copy()
         if s.interchannel_cancellation_enabled:
             # Each muscle channel is an adaptive reference for the other.
             # This targets components shared across the two independent EMG placements.
@@ -549,7 +550,9 @@ class ConfiguredSpeedProcessor:
                     self._bridge_error_reported = True
 
 
-        if self.display_mode in ("interchannel_cancelled", "cardiac_cancelled"):
+        if self.display_mode == "raw":
+            debug_signal = raw_stage
+        elif self.display_mode in ("interchannel_cancelled", "cardiac_cancelled"):
             debug_signal = self.last_cardiac_cancelled_samples
         elif self.display_mode == "filtered":
             debug_signal = filtered_stage
