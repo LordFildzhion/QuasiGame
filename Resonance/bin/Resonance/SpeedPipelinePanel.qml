@@ -30,6 +30,10 @@ Item {
         visible: false
         modality: Qt.NonModal
         flags: Qt.Window
+        onVisibleChanged: {
+            if (visible)
+                Qt.callLater(loadSettings)
+        }
 
     Settings {
         id: settings
@@ -74,16 +78,39 @@ Item {
     }
 
     function saveSettings() {
+        const channelFields = [rightFlexor, rightExtensor, leftFlexor, leftExtensor]
+        const channelValues = []
+        for (let i = 0; i < channelFields.length; ++i) {
+            const raw = channelFields[i].text.trim()
+            const value = Number(raw)
+            if (raw === "" || !Number.isInteger(value) || value < 0) {
+                statusLabel.text = "Не сохранено: номера каналов должны быть целыми числами от 0. Ноль отключает руку."
+                return false
+            }
+            channelValues.push(value)
+        }
+
+        const [rf, re, lf, le] = channelValues
+        if ((rf === 0) !== (re === 0) || (lf === 0) !== (le === 0)) {
+            statusLabel.text = "Не сохранено: для каждой руки укажи оба канала или поставь 0 в оба поля."
+            return false
+        }
+        const activeChannels = channelValues.filter(value => value > 0)
+        if (new Set(activeChannels).size !== activeChannels.length) {
+            statusLabel.text = "Не сохранено: один входной канал нельзя назначить двум датчикам."
+            return false
+        }
+
         const numericFields = [
-            rightFlexor, rightExtensor, leftFlexor, leftExtensor,
             filterLowHz, filterHighHz, notchHz, notchQ, filterOrder,
             envelopeCutoffHz, envelopeOrder, baselineSeconds, onsetSigma,
             offsetSigma, minThresholdV2, minOnMs, minOffMs, refractoryMs
         ]
         for (let i = 0; i < numericFields.length; ++i) {
-            const value = Number(numericFields[i].text.trim())
-            if (!isFinite(value) || numericFields[i].text.trim() === "") {
-                statusLabel.text = "Не сохранено: проверь числовые поля."
+            const raw = numericFields[i].text.trim()
+            const value = Number(raw)
+            if (raw === "" || !isFinite(value)) {
+                statusLabel.text = "Не сохранено: проверь числовые параметры обработки."
                 return false
             }
         }
@@ -118,7 +145,13 @@ Item {
         settings.setValue("refractory_ms", Number(refractoryMs.text))
         settings.sync()
 
-        statusLabel.text = "Настройки сохранены. SPEED применит их на следующем блоке данных."
+        const savedFlexor = Number(settings.value("right_flexor", -1))
+        const savedExtensor = Number(settings.value("right_extensor", -1))
+        if (savedFlexor !== rf || savedExtensor !== re) {
+            statusLabel.text = "Ошибка записи pipeline_settings.ini: перечитай значения и попробуй снова."
+            return false
+        }
+        statusLabel.text = "Сохранено в Speed/config/pipeline_settings.ini. SPEED применит изменения автоматически на следующем блоке данных."
         return true
     }
 
@@ -143,6 +176,14 @@ Item {
             width: scroll.availableWidth
             spacing: 7
 
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Активный файл настроек: Speed/config/pipeline_settings.ini. Меняй каналы здесь и нажимай «Применить настройки»; перезапуск SPEED не требуется."
+                ToolTip.visible: hovered
+                ToolTip.text: "pipeline_config.json содержит базовые значения по умолчанию. Рабочие значения, которые меняет эта панель, хранятся только в pipeline_settings.ini."
+            }
+
             GroupBox {
                 title: "Входные каналы"
                 Layout.fillWidth: true
@@ -156,14 +197,18 @@ Item {
                     TextField {
                         id: rightFlexor
                         text: "66"
+                        selectByMouse: true
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 72
                         ToolTip.visible: hovered
                         ToolTip.text: "Номер входного канала сгибателя правой руки. Нумерация с 1; 0 отключает руку только вместе с парным каналом."
                     }
                     TextField {
                         id: rightExtensor
                         text: "67"
+                        selectByMouse: true
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 72
                         ToolTip.visible: hovered
                         ToolTip.text: "Номер входного канала разгибателя правой руки. Нумерация с 1; 0 отключает руку только вместе с парным каналом."
                     }
@@ -171,14 +216,18 @@ Item {
                     TextField {
                         id: leftFlexor
                         text: "0"
+                        selectByMouse: true
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 72
                         ToolTip.visible: hovered
                         ToolTip.text: "Номер входного канала сгибателя левой руки. Нумерация с 1; 0 отключает левую руку, если разгибатель тоже равен 0."
                     }
                     TextField {
                         id: leftExtensor
                         text: "0"
+                        selectByMouse: true
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 72
                         ToolTip.visible: hovered
                         ToolTip.text: "Номер входного канала разгибателя левой руки. Нумерация с 1; 0 отключает левую руку, если сгибатель тоже равен 0."
                     }

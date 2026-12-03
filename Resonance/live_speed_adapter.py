@@ -7,6 +7,7 @@ The GUI chooses which intermediate stage is carried by that output.
 from __future__ import annotations
 
 import configparser
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -24,7 +25,8 @@ OUTPUT_STAGES = {
 }
 
 
-def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float):
+def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float,
+                 settings_text: str | None = None):
     with config_path.open("r", encoding="utf-8-sig") as file:
         config: dict[str, Any] = json.load(file)
 
@@ -32,8 +34,10 @@ def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float
     # a default for offline tests and must not make 500 Hz replay the only mode.
     config.setdefault("source", {})["sampling_rate_hz"] = float(sampling_rate_hz)
 
-    settings = configparser.ConfigParser()
-    if settings_path.is_file():
+    settings = configparser.ConfigParser(interpolation=None)
+    if settings_text is not None:
+        settings.read_string(settings_text)
+    elif settings_path.is_file():
         settings.read(settings_path, encoding="utf-8")
     values = settings["pipeline"] if settings.has_section("pipeline") else {}
 
@@ -130,50 +134,85 @@ class _LivePipelineTransform:
         self.config_signature = json.dumps(
             base_config, sort_keys=True, separators=(",", ":")
         )
-        self.settings_mtime_ns: int | None = None
+        self.settings_fingerprint: str | None = None
+        self.failed_settings_fingerprint: str | None = None
         self.recalibration_counter = 0
+        self._input_diagnostic_printed = False
         self.reload(force=True)
 
     def reload(self, force: bool = False) -> None:
         try:
-            stat = self.settings_path.stat() if self.settings_path.is_file() else None
-            mtime_ns = stat.st_mtime_ns if stat else None
-            if not force and mtime_ns == self.settings_mtime_ns:
+            raw_settings = self.settings_path.read_bytes() if self.settings_path.is_file() else b""
+            fingerprint = hashlib.sha256(raw_settings).hexdigest() if raw_settings else None
+            if not force and fingerprint == self.settings_fingerprint:
                 return
 
+            settings_text = raw_settings.decode("utf-8-sig") if raw_settings else None
             config, recalibration_counter = _read_config(
-                self.config_path, self.settings_path, self.sampling_rate_hz
+                self.config_path, self.settings_path, self.sampling_rate_hz,
+                settings_text=settings_text,
             )
             self.output_stage = config.pop("_output_stage", "envelope")
             signature = json.dumps(config, sort_keys=True, separators=(",", ":"))
 
-            if self.pipeline is None or signature != self.config_signature:
+            changed = self.pipeline is None or signature != self.config_signature
+            if changed:
                 candidate = LiveEmgPipeline(config)
                 self.pipeline = candidate
                 self.config_signature = signature
-                print("SPEED: live EMG pipeline settings applied; stage state reset", flush=True)
             elif recalibration_counter != self.recalibration_counter:
                 self.pipeline.recalibrate()
-                print("SPEED: detector quiet-baseline recalibration requested", flush=True)
 
             self.recalibration_counter = recalibration_counter
-            self.settings_mtime_ns = mtime_ns
-        except Exception as exc:
-            # A malformed edit must not terminate the acquisition service or replace
-            # the last known-good processing configuration.
-            self.settings_mtime_ns = (
-                self.settings_path.stat().st_mtime_ns
-                if self.settings_path.is_file() else None
+            self.settings_fingerprint = fingerprint
+            self.failed_settings_fingerprint = None
+
+            hands = config.get("hands", {})
+            right = hands.get("right", {})
+            left = hands.get("left", {})
+            print(
+                "SPEED: settings loaded from "
+                f"{self.settings_path}; right flexor/extensor="
+                f"{right.get('flexor')}/{right.get('extensor')}, left="
+                f"{left.get('flexor')}/{left.get('extensor')}, "
+                f"output_stage={self.output_stage}; "
+                f"pipeline={'rebuilt' if changed else 'kept'}",
+                flush=True,
             )
-            print(f"SPEED: pipeline settings rejected; keeping previous settings: {exc}", flush=True)
+            if not changed and recalibration_counter != 0:
+                print("SPEED: detector quiet-baseline recalibration requested", flush=True)
+        except Exception as exc:
+            # Keep the last known-good pipeline. Do not mark a malformed or
+            # partially-written file as applied: retry it on the next data block.
+            try:
+                raw_settings = self.settings_path.read_bytes() if self.settings_path.is_file() else b""
+                fingerprint = hashlib.sha256(raw_settings).hexdigest() if raw_settings else None
+            except OSError:
+                fingerprint = None
+            if fingerprint != self.failed_settings_fingerprint:
+                print(
+                    f"SPEED: settings rejected; keeping previous settings "
+                    f"(file: {self.settings_path}): {exc}",
+                    flush=True,
+                )
+                self.failed_settings_fingerprint = fingerprint
 
     def process(self, channels):
         self.reload()
         if self.pipeline is None:
             raise RuntimeError("SPEED live pipeline was not initialized")
 
+        source_data = np.asarray(channels)
+        if not self._input_diagnostic_printed:
+            print(
+                f"SPEED: Resonance input shape={source_data.shape}, dtype={source_data.dtype}; "
+                "channel numbers in the panel are 1-based source columns",
+                flush=True,
+            )
+            self._input_diagnostic_printed = True
+
         frame = self.pipeline.process(
-            np.asarray(channels),
+            source_data,
             np.asarray(channels.TS, dtype=np.int64),
             sampling_rate_hz=self.sampling_rate_hz,
         )
