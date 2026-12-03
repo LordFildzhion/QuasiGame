@@ -183,6 +183,10 @@ class StreamingEMGFrontEnd:
         )
 
         energy = self._tkeo.process(filtered) if self._tkeo is not None else np.square(filtered)
+        # TKEO may be slightly negative for noisy/nonstationary samples.
+        # Negative values are not physical energy and can create false zero gaps
+        # after moving-average smoothing and square root.
+        energy = np.maximum(energy, 0.0)
         squared = energy
         if self._window_samples > 1 and self._rms_zi is None:
             steady = signal.lfilter_zi(self._rms_b, [1.0])
@@ -226,7 +230,7 @@ class StreamingEMGFrontEnd:
         else:
             timestamps = None
 
-        output = np.zeros_like(values, dtype=np.float64)
+        output = np.full_like(values, np.nan, dtype=np.float64)
         filtered_output = np.full_like(values, np.nan, dtype=np.float64)
         energy_output = np.full_like(values, np.nan, dtype=np.float64)
         valid = np.isfinite(values).all(axis=1)
