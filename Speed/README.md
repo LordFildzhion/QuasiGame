@@ -35,3 +35,30 @@ Run tests from repository root:
 PYTHONPATH=Speed python -m unittest discover -s Speed/tests -p "test_pipeline.py" -v
 PYTHONPATH=Speed python -m unittest discover -s Speed/tests -p "test_common_mode_stage.py" -v
 ```
+
+
+## Stage 2 — clean causal filtering
+
+`filtering_stage.py` is a new implementation and does not import or reuse any
+legacy SPEED signal-processing module. It accepts a two-column sensor pair per
+hand in `[flexor, extensor]` order and applies:
+- a causal Butterworth band-pass filter;
+- an optional mains-frequency notch filter (`notch_hz: 0` disables it);
+- independent filter state for each sensor channel and each hand;
+- state continuity across consecutive data blocks, so block boundaries do not
+  restart the filters.
+
+The stage returns both raw and filtered arrays. It validates frequency limits,
+array shape and finite samples. It can be disabled for exact pass-through.
+The new settings live under `stages.filtering` in
+`config/pipeline_config.json`.
+
+This is a standalone Stage 2 module. It intentionally does not depend on the
+legacy SPEED filters, the legacy runtime, or the existing Stage 1 NLMS code.
+It is not yet connected to the live Resonance runtime or GUI. Do not interpret
+its presence in the config as proof that the running application uses it.
+
+Run its tests from the repository root:
+```bash
+PYTHONPATH=. python -m unittest discover -s Speed/tests -p "test_filtering_stage.py" -v
+```
