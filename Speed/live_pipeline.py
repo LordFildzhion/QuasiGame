@@ -110,6 +110,11 @@ class LiveEmgPipeline:
             ),
         )
         self.router = InputRouter(self.layout)
+        # Running peak of each hand's envelope during the current detected
+        # contraction. One scalar is exposed per hand; the adapter duplicates
+        # it into the two legacy muscle slots to preserve the 4-channel stream.
+        self._right_strength_peak = 0.0
+        self._left_strength_peak = 0.0
 
     def reset(self) -> None:
         """Reset all streaming state after a source discontinuity or config change."""
@@ -118,22 +123,44 @@ class LiveEmgPipeline:
         self.tkeo.reset()
         self.envelope.reset()
         self.detector.reset()
+        self._right_strength_peak = 0.0
+        self._left_strength_peak = 0.0
 
     def recalibrate(self) -> None:
         """Restart only the detector's quiet-baseline calibration."""
         self.detector.reset()
+        self._right_strength_peak = 0.0
+        self._left_strength_peak = 0.0
+
+    @staticmethod
+    def _update_hand_strength(envelope: np.ndarray, detection: Any,
+                              previous_peak: float) -> tuple[np.ndarray, float]:
+        """Track the maximum active-muscle envelope over one hand contraction."""
+        values = np.asarray(envelope, dtype=np.float64)
+        active_channels = np.asarray(detection.channel_active, dtype=bool)
+        hand_active = np.asarray(detection.active, dtype=bool)
+        if values.shape != active_channels.shape or values.ndim != 2 or values.shape[1] != 2:
+            raise ValueError("envelope and detector channel states must have matching [samples, 2] shapes")
+        if hand_active.shape != (len(values),):
+            raise ValueError("hand detector state must have shape [samples]")
+
+        strength = np.zeros(len(values), dtype=np.float64)
+        peak = float(previous_peak)
+        for index in range(len(values)):
+            if not hand_active[index]:
+                peak = 0.0
+                continue
+            active_values = values[index, active_channels[index]]
+            if active_values.size:
+                peak = max(peak, float(np.max(active_values)))
+            strength[index] = peak
+        return strength, peak
 
     @staticmethod
     def _hand_preview(raw: np.ndarray, common_mode: np.ndarray,
                       filtered: np.ndarray, tkeo: np.ndarray,
                       rectified: np.ndarray, envelope: np.ndarray,
-                      detection: Any) -> dict[str, np.ndarray]:
-        active_envelope = np.where(
-            np.asarray(detection.channel_active, dtype=bool),
-            np.asarray(envelope, dtype=np.float64),
-            0.0,
-        )
-        hand_strength = np.max(active_envelope, axis=1)
+                      detection: Any, hand_strength: np.ndarray) -> dict[str, np.ndarray]:
         return {
             "raw": np.asarray(raw).copy(),
             "common_mode": np.asarray(common_mode).copy(),
@@ -145,9 +172,9 @@ class LiveEmgPipeline:
             "threshold_high": np.asarray(detection.threshold_high_v2).copy(),
             "threshold_low": np.asarray(detection.threshold_low_v2).copy(),
             "hand_active": np.asarray(detection.active, dtype=np.float64),
-            # Analog V^2 envelope, gated by the detector and shared by both
-            # muscle slots so the existing fixed four-channel output stays stable.
-            "hand_strength": np.repeat(hand_strength[:, None], 2, axis=1),
+            # Running peak of the envelope from contraction onset to current
+            # sample. One hand-level value, duplicated into legacy two slots.
+            "hand_strength": np.repeat(np.asarray(hand_strength)[:, None], 2, axis=1),
         }
 
     def process(self, samples: np.ndarray, timestamps_ns: np.ndarray,
@@ -162,17 +189,24 @@ class LiveEmgPipeline:
         envelope = self.envelope.process(tkeo)
         detection = self.detector.process(envelope)
 
+        right_strength, self._right_strength_peak = self._update_hand_strength(
+            envelope.right.envelope_v2, detection.right, self._right_strength_peak
+        )
+        left_strength, self._left_strength_peak = self._update_hand_strength(
+            envelope.left.envelope_v2, detection.left, self._left_strength_peak
+        )
+
         right = self._hand_preview(
             source.right.samples_v, common.right.common_mode_cancelled_v,
             filtered.right.filtered_v,
             tkeo.right.tkeo_v2, envelope.right.rectified_v2,
-            envelope.right.envelope_v2, detection.right,
+            envelope.right.envelope_v2, detection.right, right_strength,
         )
         left = self._hand_preview(
             source.left.samples_v, common.left.common_mode_cancelled_v,
             filtered.left.filtered_v,
             tkeo.left.tkeo_v2, envelope.left.rectified_v2,
-            envelope.left.envelope_v2, detection.left,
+            envelope.left.envelope_v2, detection.left, left_strength,
         )
         return PipelineResult(
             timestamps_ns=source.timestamps_ns,

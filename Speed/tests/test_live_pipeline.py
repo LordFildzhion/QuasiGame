@@ -64,6 +64,17 @@ class LivePipelineTests(unittest.TestCase):
         np.testing.assert_allclose(result.right["common_mode"], result.right["raw"])
         np.testing.assert_array_equal(result.left["raw"], np.zeros((n, 2)))
 
+    def test_hand_strength_tracks_running_peak_until_hand_contraction_ends(self):
+        from types import SimpleNamespace
+
+        envelope = np.array([[0.1, 0.0], [0.2, 0.0], [0.8, 0.1], [0.3, 0.0], [0.0, 0.0]])
+        active_channels = np.array([[False, False], [True, False], [True, False], [True, False], [False, False]])
+        hand_active = np.array([False, True, True, True, False])
+        detection = SimpleNamespace(channel_active=active_channels, active=hand_active)
+        strength, peak = LiveEmgPipeline._update_hand_strength(envelope, detection, 0.0)
+        np.testing.assert_allclose(strength, [0.0, 0.2, 0.8, 0.8, 0.0])
+        self.assertAlmostEqual(peak, 0.0)
+
     def test_nlms_common_mode_can_be_enabled_per_hand(self):
         cfg = config()
         cfg["stages"]["common_mode"] = {"enabled": True}
