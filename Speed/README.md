@@ -65,6 +65,7 @@ python -m unittest discover -s Speed/tests -p "test_tkeo_stage.py" -v
 python -m unittest discover -s Speed/tests -p "test_envelope_stage.py" -v
 python -m unittest discover -s Speed/tests -p "test_contraction_detector_stage.py" -v
 python -m unittest discover -s Speed/tests -p "test_live_pipeline.py" -v
+python -m unittest discover -s Speed/tests -p "test_live_speed_adapter.py" -v
 ```
 
 Код интеграционного адаптера и QML-панель ещё нужно проверить запуском в Windows-сборке Resonance. Новые этапы и детектор также необходимо проверить на реальных записях NVX136. Наличие реализации не означает, что детектор готов управлять игрой.
