@@ -22,6 +22,7 @@ class FilterConfig:
     attack_ms: float = 50.0
     release_ms: float = 150.0
     gap_reset_factor: float = 2.5
+    tkeo_enabled: bool = False
 
     def validate(self, sampling_rate: float) -> None:
         if not math.isfinite(sampling_rate) or sampling_rate <= 0:
@@ -129,6 +130,9 @@ class StreamingEMGFrontEnd:
             sections.append(signal.tf2sos(b, a))
         self._sos = np.vstack(sections)
 
+        from tkeo import StreamingTKEO
+        self._tkeo = StreamingTKEO(channels=2) if self.config.tkeo_enabled else None
+
         self._window_samples = max(
             1, int(round(self.config.rms_window_ms * self.sampling_rate / 1000.0))
         )
@@ -154,6 +158,8 @@ class StreamingEMGFrontEnd:
         self._sos_zi = None
         self._rms_zi = None
         self._smoothed[:] = 0.0
+        if self._tkeo is not None:
+            self._tkeo.reset()
 
     def _process_contiguous(self, samples: np.ndarray) -> np.ndarray:
         if samples.shape[0] == 0:
@@ -170,7 +176,8 @@ class StreamingEMGFrontEnd:
             zi=self._sos_zi,
         )
 
-        squared = np.square(filtered)
+        energy = self._tkeo.process(filtered) if self._tkeo is not None else np.square(filtered)
+        squared = energy
         if self._window_samples > 1 and self._rms_zi is None:
             steady = signal.lfilter_zi(self._rms_b, [1.0])
             self._rms_zi = steady[:, np.newaxis] * squared[0][np.newaxis, :]
