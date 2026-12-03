@@ -265,7 +265,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
             root = Path(directory) / "Resonance"
             for relative in (
                 "Speed/configured_speed.py", "Speed/contraction_detector.py",
-                "Speed/config/speed_configurator.json", "Resonance/mulines/speed_engine_adapter.py",
+                "Speed/config/speed_configurator.json", "Resonance/speed_adapter.py",
                 "Bridge/config.py", "Bridge/emg_game_bridge.py",
             ):
                 required = Path(directory) / relative
@@ -281,7 +281,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         spec.loader.exec_module(bootstrap)
         root = Path(directory) / "Resonance"
         for relative in ("../Speed/configured_speed.py", "../Speed/contraction_detector.py",
-                         "../Resonance/mulines/speed_engine_adapter.py", "../Bridge/config.py", "../Bridge/emg_game_bridge.py"):
+                         "../Resonance/speed_adapter.py", "../Bridge/config.py", "../Bridge/emg_game_bridge.py"):
             component = root / relative
             component.parent.mkdir(parents=True, exist_ok=True)
             component.touch()
@@ -302,7 +302,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
             with patch.dict(sys.modules, {"emg_runtime_bootstrap": bootstrap}), \
                     patch.object(sys, "path", sys.path.copy()), \
                     patch.dict("os.environ"), \
-                    patch("speed_engine_adapter.build_configured_speed",
+                    patch("speed_adapter.build_configured_speed",
                           side_effect=lambda path, baseline: parsed.append(read_settings(path))) as build:
                 exec(compile(code, "speed_two_hands.json:code", "exec"), {})
                 build.assert_called_once_with(root.parent / "Speed/config/speed_configurator.json",
@@ -314,7 +314,7 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
             bootstrap, root, code = self.bootstrap_profile_fixture(directory, include_json=False)
             self.assertTrue((root.parent / "Speed/config/speed_configurator.txt").is_file())
             with patch.dict(sys.modules, {"emg_runtime_bootstrap": bootstrap}), \
-                    patch("speed_engine_adapter.build_configured_speed") as build:
+                    patch("speed_adapter.build_configured_speed") as build:
                 with self.assertRaisesRegex(FileNotFoundError, r"speed_configurator\.json"):
                     exec(compile(code, "speed_two_hands.json:code", "exec"), {})
                 build.assert_not_called()
