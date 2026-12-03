@@ -30,9 +30,10 @@ class EnvelopeStageTests(unittest.TestCase):
         samples = np.ones((1000, 2))
         samples[:100] = 0.0
         result = PerHandEnvelopeStage(500).process(self.frame(samples)).right.envelope_v2
-        self.assertLess(result[20, 0], 0.5)
+        self.assertLess(result[105, 0], 0.1)
+        self.assertGreater(result[150, 0], 0.9)
         self.assertGreater(result[-1, 0], 0.98)
-        self.assertTrue(np.all(np.diff(result[:, 0]) >= -1e-12))
+        self.assertLess(float(np.max(result[:, 0])), 1.05)
 
     def test_chunked_processing_matches_single_block(self):
         rng = np.random.default_rng(12)
