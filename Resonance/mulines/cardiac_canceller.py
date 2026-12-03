@@ -6,7 +6,7 @@ import numpy as np
 
 
 class AdaptiveReferenceCanceller:
-    """Two-channel normalized-LMS canceller using same-side wrist references."""
+    """Symmetric two-channel NLMS canceller for components shared by independent EMG channels."""
 
     def __init__(
         self,
