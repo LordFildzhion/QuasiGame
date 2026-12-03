@@ -53,11 +53,14 @@ It does not yet send contraction events to the game Bridge and does not replace 
 modify the existing Resonance game runtime. This separation prevents an unvalidated
 detector from controlling gameplay.
 
-Install dependencies in the Python environment used to run the lab:
+Install dependencies into the Python environment used by the lab by running
+`Install_EMG_Lab.bat` once from the repository root. It uses the bundled
+`Resonance/python/python.exe` when present; otherwise it uses the system Python.
 
-```bash
-pip install -r Speed/requirements.txt
-```
+The GUI requires PyQt5 and Matplotlib. Live acquisition requires `pylsl` and a
+working Lab Streaming Layer runtime/library on the machine. If `pylsl` reports
+that the native LSL library cannot be loaded, install the matching Windows
+`liblsl` runtime and retry.
 
 ## Pipeline foundation
 
