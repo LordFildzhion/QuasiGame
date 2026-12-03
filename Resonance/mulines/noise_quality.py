@@ -308,6 +308,9 @@ class NoiseSuppressor:
         self.canceller = AdaptiveMainsCanceller(self.sampling_rate_hz, mains_config)
         self._frontend = StreamingEMGFrontEnd(self.sampling_rate_hz, self.config)
         self.last_cancelled_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_filtered_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_tkeo_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_envelope_samples = np.empty((0, 2), dtype=np.float64)
         self.last_cancellation_frame = MainsCancellationFrame(
             np.empty((0, 2)), np.empty(0), np.empty(0), np.empty(0, dtype=bool)
         )
@@ -316,6 +319,9 @@ class NoiseSuppressor:
         self.canceller.reset()
         self._frontend.reset()
         self.last_cancelled_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_filtered_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_tkeo_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_envelope_samples = np.empty((0, 2), dtype=np.float64)
         self.last_cancellation_frame = MainsCancellationFrame(
             np.empty((0, 2)), np.empty(0), np.empty(0), np.empty(0, dtype=bool)
         )
@@ -328,7 +334,11 @@ class NoiseSuppressor:
         cancellation = self.canceller.process(samples, timestamps_ns)
         self.last_cancellation_frame = cancellation
         self.last_cancelled_samples = cancellation.samples
-        return self._frontend.process(cancellation.samples, timestamps_ns)
+        envelope = self._frontend.process(cancellation.samples, timestamps_ns)
+        self.last_filtered_samples = self._frontend.last_filtered_samples
+        self.last_tkeo_samples = self._frontend.last_tkeo_samples
+        self.last_envelope_samples = envelope
+        return envelope
 
 
 class SignalQualityMonitor:
