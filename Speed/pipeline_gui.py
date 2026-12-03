@@ -16,7 +16,7 @@ from PyQt5.QtCore import QThread, pyqtSignal
 from PyQt5.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout,
     QGroupBox, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
-    QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
+    QLineEdit, QScrollArea, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
@@ -102,6 +102,7 @@ class LslWorker(QThread):
             )
             return
 
+        last_data_time = time.monotonic()
         while not self._stop_requested.is_set():
             try:
                 self._drain_commands()
@@ -132,6 +133,7 @@ class LslWorker(QThread):
                             f"{required}. Проверьте номера входов (нумерация с 1)."
                         )
                     self._inlet = StreamInlet(info, max_buflen=10, recover=True)
+                    last_data_time = time.monotonic()
                     self.status_changed.emit(
                         f"Подключено: {stream_name} · {channels} каналов · {rate:g} Гц"
                     )
@@ -141,8 +143,15 @@ class LslWorker(QThread):
                     continue
                 chunk, timestamps = self._inlet.pull_chunk(timeout=0.0, max_samples=128)
                 if not chunk:
-                    self.msleep(5)
+                    if time.monotonic() - last_data_time > 5.0:
+                        self.status_changed.emit("В LSL-потоке нет новых данных более 5 секунд; переподключение…")
+                        self._inlet.close_stream()
+                        self._inlet = None
+                        self._pipeline = None
+                    else:
+                        self.msleep(5)
                     continue
+                last_data_time = time.monotonic()
 
                 samples = np.asarray(chunk, dtype=np.float64)
                 if samples.ndim != 2 or samples.shape[0] != len(timestamps):
@@ -299,9 +308,7 @@ class PipelineLabWindow(QMainWindow):
 
         source_box = QGroupBox("Источник и маршрутизация каналов")
         source_form = QFormLayout(source_box)
-        stream = __import__("PyQt5.QtWidgets", fromlist=["QLineEdit"]).QLineEdit(
-            str(source.get("stream", "NVX136_Data"))
-        )
+        stream = QLineEdit(str(source.get("stream", "NVX136_Data")))
         stream.setToolTip("Имя LSL-потока, который публикует NVX136. Поиск выполняется по точному имени.")
         source_form.addRow(QLabel("Имя LSL-потока"), stream)
         self.fields["stream"] = stream
@@ -559,10 +566,14 @@ class PipelineLabWindow(QMainWindow):
             self.worker.data_ready.connect(self.on_data)
             self.worker.status_changed.connect(self.status_label.setText)
             self.worker.error.connect(self.on_error)
+            self.worker.finished.connect(self.on_worker_finished)
             self.worker.start()
             self.connection_button.setText("Отключиться")
         except Exception as exc:
             QMessageBox.critical(self, "Не удалось подключиться", str(exc))
+
+    def on_worker_finished(self) -> None:
+        self.connection_button.setText("Подключиться к LSL")
 
     def on_error(self, message: str) -> None:
         self.status_label.setText(f"Ошибка: {message}")
@@ -606,10 +617,13 @@ class PipelineLabWindow(QMainWindow):
         fs = self.latest_result.sampling_rate_hz
         x = np.arange(len(values), dtype=np.float64) / fs
         if stage_key == "detector":
-            page.axes.step(x, values[:, 0], where="post", label="flexor active")
-            page.axes.step(x, values[:, 1], where="post", label="extensor active")
-            page.axes.set_ylim(-0.1, 1.1)
-            page.axes.set_ylabel("Состояние (0/1)")
+            page.axes.plot(x, data["envelope"][:, 0], label="flexor envelope")
+            page.axes.plot(x, data["threshold_high"][:, 0], "--", label="flexor onset")
+            page.axes.plot(x, data["threshold_low"][:, 0], ":", label="flexor offset")
+            page.axes.plot(x, data["envelope"][:, 1], label="extensor envelope")
+            page.axes.plot(x, data["threshold_high"][:, 1], "--", label="extensor onset")
+            page.axes.plot(x, data["threshold_low"][:, 1], ":", label="extensor offset")
+            page.axes.set_ylabel("Энергия, В²")
         else:
             page.axes.plot(x, values[:, 0], label="flexor")
             page.axes.plot(x, values[:, 1], label="extensor")
