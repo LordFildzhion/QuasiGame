@@ -17,7 +17,7 @@
   },
   "notes": {
     "channel_numbering": "1-based input channel numbers; 0 means disabled",
-    "stage": "input routing plus standalone Stage 2 filtering, Stage 3 TKEO and Stage 4 envelope implementations; runtime chain and GUI integration are not connected yet"
+    "stage": "input routing plus standalone Stage 2 filtering, Stage 3 TKEO, Stage 4 envelope and Stage 5 adaptive contraction detector; runtime chain and GUI integration are not connected yet"
   },
   "stages": {
     "filtering": {
@@ -36,6 +36,16 @@
       "cutoff_hz": 5,
       "order": 2,
       "rectification": "positive"
+    },
+    "contraction_detector": {
+      "enabled": true,
+      "baseline_seconds": 1,
+      "onset_sigma": 4,
+      "offset_sigma": 2,
+      "min_threshold_v2": 1e-12,
+      "min_on_ms": 25,
+      "min_off_ms": 60,
+      "refractory_ms": 100
     }
   }
 }
