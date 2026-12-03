@@ -84,8 +84,8 @@ class SpeedControlWindow(QWidget):
         self.common_mode_toggle = QCheckBox(
             "Подавлять общую (в том числе сердечную) составляющую по второму ЭМГ-каналу (NLMS)"
         )
-        self.cardiac_cancel.setChecked(bool(
-            artifact.get("interchannel_enabled", artifact.get("interchannel_enabled", False))
+        self.common_mode_toggle.setChecked(bool(
+            artifact.get("interchannel_enabled", False)
         ))
         artifact_layout.addWidget(self.cardiac_cancel)
         artifact_note = QLabel(

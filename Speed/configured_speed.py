@@ -193,8 +193,7 @@ def read_settings(path: str | Path) -> SpeedSettings:
         interchannel_cancellation_enabled=(
             boolean("artifact_cancellation", "interchannel_enabled")
             if "interchannel_enabled" in cfg.get("artifact_cancellation", {})
-            else (boolean("artifact_cancellation", "cardiac_enabled")
-                  if "cardiac_enabled" in cfg.get("artifact_cancellation", {}) else False)
+            else False
         ),
         tkeo_enabled=boolean("filter", "tkeo_enabled") if "tkeo_enabled" in cfg.get("filter", {}) else False,
         display_mode=txt("diagnostics", "default_output", "pulses"),
@@ -410,7 +409,7 @@ class ConfiguredSpeedProcessor:
                 attack_ms=float(filt.get("attack_ms", s.attack_ms)),
                 release_ms=float(filt.get("release_ms", s.release_ms)),
                 tkeo_enabled=bool(filt.get("tkeo_enabled", s.tkeo_enabled)),
-                interchannel_cancellation_enabled=bool(artifact.get("interchannel_enabled", artifact.get("cardiac_enabled", s.interchannel_cancellation_enabled))),
+                interchannel_cancellation_enabled=bool(artifact.get("interchannel_enabled", s.interchannel_cancellation_enabled)),
                 display_mode=str(control.get("display_mode", s.display_mode)),
             )
             validate_settings(updated)
@@ -430,8 +429,8 @@ class ConfiguredSpeedProcessor:
                     SignalQualityConfig(signal_low_hz=updated.low_hz, signal_high_hz=updated.high_hz),
                 )
                 self.interpreter.reset()
-            if cardiac_changed:
-                self.cardiac_canceller.reset()
+            if common_mode_changed:
+                self.common_mode_canceller.reset()
             recalibration = int(control.get("recalibrate", self._runtime_recalibration))
             if recalibration != self._runtime_recalibration:
                 if self.detector is not None:
@@ -488,7 +487,7 @@ class ConfiguredSpeedProcessor:
             selected = self.cardiac_canceller.process(selected, selected[:, ::-1].copy())
         else:
             self.cardiac_canceller.reset()
-        self.last_cardiac_cancelled_samples = selected.copy()
+        self.last_common_mode_samples = selected.copy()
         frame = self.interpreter.process_block(selected, timestamps_ns)
 
         envelope = np.column_stack((frame.left_rms, frame.right_rms))
@@ -538,7 +537,7 @@ class ConfiguredSpeedProcessor:
 
         if self.display_mode == "raw":
             debug_signal = raw_stage
-        elif self.display_mode in ("interchannel_cancelled", "cardiac_cancelled"):
+        elif self.display_mode in ("interchannel_cancelled", "common_mode_cancelled"):
             debug_signal = self.last_cardiac_cancelled_samples
         elif self.display_mode == "filtered":
             debug_signal = filtered_stage
