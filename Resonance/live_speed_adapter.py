@@ -186,10 +186,12 @@ class _LivePipelineTransform:
                 candidate = LiveEmgPipeline(config)
                 self.pipeline = candidate
                 self.config_signature = signature
-            elif recalibration_requested:
-                self.pipeline.recalibrate()
-            elif game_recalibration_requested:
-                self.pipeline.recalibrate_game()
+                self._calibration_logged.clear()
+            else:
+                if recalibration_requested:
+                    self.pipeline.recalibrate()
+                if game_recalibration_requested:
+                    self.pipeline.recalibrate_game()
 
             self.recalibration_counter = recalibration_counter
             self.game_calibration_counter = game_calibration_counter

@@ -139,6 +139,7 @@ class LiveEmgPipeline:
         self.detector.reset()
         self._right_strength_peak = 0.0
         self._left_strength_peak = 0.0
+        self.game_calibrator.reset()
 
     @staticmethod
     def _update_hand_strength(envelope: np.ndarray, detection: Any,
