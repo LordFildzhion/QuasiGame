@@ -21,6 +21,8 @@ class SensorPair:
         for name, channel in (("flexor", self.flexor), ("extensor", self.extensor)):
             if type(channel) is not int or channel < 0:
                 raise ValueError(f"hands.{hand}.{name} must be a non-negative 1-based channel number (0 disables it)")
+        if (self.flexor == 0) != (self.extensor == 0):
+            raise ValueError(f"hands.{hand}: configure both sensors or set both to 0 to disable the hand")
         active = [c for c in (self.flexor, self.extensor) if c]
         if len(active) != len(set(active)):
             raise ValueError(f"hands.{hand}: flexor and extensor must use different input channels")
@@ -92,8 +94,8 @@ class InputRouter:
                 f"source has {data.shape[1]} channels, but configured input "
                 f"requires channel {self.layout.required_channel_count} (1-based)"
             )
-        if not np.issubdtype(data.dtype, np.number):
-            raise TypeError("source samples must be numeric")
+        if not np.issubdtype(data.dtype, np.number) or np.issubdtype(data.dtype, np.complexfloating):
+            raise TypeError("source samples must be real numeric values")
         if not np.isfinite(data).all():
             raise ValueError("source block contains NaN or infinity; refusing to create artificial signal gaps")
         if timestamps.ndim != 1 or len(timestamps) != len(data):

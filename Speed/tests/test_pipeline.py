@@ -52,6 +52,14 @@ class InputRouterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match configured"):
             self.router.process(np.zeros((3, 69)), np.arange(3, dtype=np.int64), 1000)
 
+    def test_rejects_half_configured_hand(self):
+        with self.assertRaisesRegex(ValueError, "configure both sensors"):
+            InputRouter(InputLayout(500, "V", SensorPair(66, 0), SensorPair(0, 0)))
+
+    def test_rejects_complex_source_data(self):
+        with self.assertRaisesRegex(TypeError, "real numeric"):
+            self.router.process(np.ones((3, 69), dtype=complex), np.arange(3, dtype=np.int64))
+
     def test_rejects_duplicate_channel_assignment(self):
         layout = InputLayout(500, "V", SensorPair(66, 67), SensorPair(67, 68))
         with self.assertRaisesRegex(ValueError, "more than one sensor"):
