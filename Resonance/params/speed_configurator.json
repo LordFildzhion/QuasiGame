@@ -38,7 +38,7 @@
     "signal_timeout": 0.3
   },
   "artifact_cancellation": {
-    "cardiac_enabled": false
+    "interchannel_enabled": false
   },
   "diagnostics": {
     "default_output": "pulses"
