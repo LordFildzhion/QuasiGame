@@ -244,9 +244,9 @@ class StreamingEMGFrontEnd:
 
             if timestamps is not None and self._last_timestamp_ns is not None:
                 delta = int(timestamps[index]) - self._last_timestamp_ns
-                if delta <= 0:
-                    index += 1
-                    continue
+                # Duplicate or slightly out-of-order timestamps do not mean that
+                # the EMG sample itself is invalid. Process samples in arrival
+                # order; timestamps are used only to detect real time gaps.
                 if delta > self._gap_limit_ns:
                     self._reset_signal_state()
                     self._last_timestamp_ns = None
@@ -255,7 +255,7 @@ class StreamingEMGFrontEnd:
             while end < values.shape[0] and valid[end]:
                 if timestamps is not None:
                     delta = int(timestamps[end]) - int(timestamps[end - 1])
-                    if delta <= 0 or delta > self._gap_limit_ns:
+                    if delta > self._gap_limit_ns:
                         break
                 end += 1
 
@@ -264,7 +264,10 @@ class StreamingEMGFrontEnd:
             filtered_output[index:end] = filtered
             energy_output[index:end] = energy
             if timestamps is not None:
-                self._last_timestamp_ns = int(timestamps[end - 1])
+                candidate_timestamp = int(timestamps[end - 1])
+                if (self._last_timestamp_ns is None
+                        or candidate_timestamp > self._last_timestamp_ns):
+                    self._last_timestamp_ns = candidate_timestamp
             else:
                 self._last_timestamp_ns = None
             index = end
