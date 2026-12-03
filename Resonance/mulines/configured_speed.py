@@ -82,6 +82,7 @@ class SpeedSettings:
     left_wrist_channel: int = 0
     right_wrist_channel: int = 0
     tkeo_enabled: bool = False
+    display_mode: str = "pulses"
 
     @property
     def source_indices(self) -> tuple[int | None, int | None]:
@@ -192,6 +193,7 @@ def read_settings(path: str | Path) -> SpeedSettings:
         left_wrist_channel=integer("channels", "left_wrist_channel", 0),
         right_wrist_channel=integer("channels", "right_wrist_channel", 0),
         tkeo_enabled=boolean("filter", "tkeo_enabled") if "tkeo_enabled" in cfg.get("filter", {}) else False,
+        display_mode=txt("diagnostics", "default_output", "pulses"),
         event_detector=ContractionDetectorSettings(
             calibration_seconds=num("event_detection", "calibration_seconds", 5.0),
             signal_timeout=num("event_detection", "signal_timeout", 0.3),
@@ -227,6 +229,8 @@ def validate_settings(settings: SpeedSettings) -> None:
     ) if channel]
     if len(active_channels) != len(set(active_channels)):
         raise ValueError("Finger and wrist sensor channels must be distinct")
+    if s.display_mode not in ("pulses", "filtered", "tkeo", "envelope"):
+        raise ValueError("diagnostics.default_output must be pulses, filtered, tkeo or envelope")
     if s.threshold_mode not in ("baseline", "manual"):
         raise ValueError("normalization.threshold_mode must be baseline or manual")
     if s.rolling_window_seconds <= 0:
@@ -345,6 +349,7 @@ class ConfiguredSpeedProcessor:
         self._status_path = self._runtime_path.with_name("speed_runtime_status.json")
         self._last_status_write = 0.0
         self.last_wrist_samples = np.empty((0, 2), dtype=np.float64)
+        self.display_mode = settings.display_mode
 
     def prepare(self, sampling_rate_hz: float, channel_count: int) -> None:
         s = self.settings
@@ -409,6 +414,7 @@ class ConfiguredSpeedProcessor:
                 tkeo_enabled=bool(filt.get("tkeo_enabled", s.tkeo_enabled)),
                 left_wrist_channel=int(channels.get("left_wrist_channel", s.left_wrist_channel)),
                 right_wrist_channel=int(channels.get("right_wrist_channel", s.right_wrist_channel)),
+                display_mode=str(control.get("display_mode", s.display_mode)),
             )
             validate_settings(updated)
             required = max(updated.left_channel, updated.right_channel,
@@ -421,6 +427,7 @@ class ConfiguredSpeedProcessor:
                 or updated.right_wrist_channel != s.right_wrist_channel
             )
             self.settings = updated
+            self.display_mode = updated.display_mode
             if filter_changed and self.interpreter is not None:
                 replacement = NoiseSuppressor(updated.sampling_rate_hz, make_filter(updated))
                 self.interpreter.noise_suppressor = replacement
@@ -465,6 +472,8 @@ class ConfiguredSpeedProcessor:
             "tkeo_enabled": self.settings.tkeo_enabled,
             "left_wrist_channel": self.settings.left_wrist_channel,
             "right_wrist_channel": self.settings.right_wrist_channel,
+            "display_mode": self.display_mode,
+            "debug_output_name": "emg_debug_signal",
         }
         temporary = self._status_path.with_suffix(".tmp")
         try:
@@ -492,8 +501,10 @@ class ConfiguredSpeedProcessor:
         frame = self.interpreter.process_block(selected, timestamps_ns)
 
         envelope = np.column_stack((frame.left_rms, frame.right_rms))
+        noise = self.interpreter.noise_suppressor
+        filtered_stage = noise.last_filtered_samples
+        tkeo_stage = noise.last_tkeo_samples
         self._write_runtime_status(selected, envelope)
-
 
         envelope[~np.isfinite(selected).all(axis=1)] = np.nan
         if self.detector is None:
@@ -534,7 +545,20 @@ class ConfiguredSpeedProcessor:
                     self._bridge_error_reported = True
 
 
-        return pulses
+        if self.display_mode == "filtered":
+            debug_signal = filtered_stage
+        elif self.display_mode == "tkeo":
+            debug_signal = tkeo_stage
+        elif self.display_mode == "envelope":
+            debug_signal = envelope
+        else:
+            debug_signal = pulses
+        if debug_signal.shape != pulses.shape:
+            raise RuntimeError(
+                f"Diagnostic stage {self.display_mode!r} has shape {debug_signal.shape}; "
+                f"expected {pulses.shape}"
+            )
+        return pulses, debug_signal
 
 
 def build_configured_speed(settings_path: str | Path, baseline_path: str | Path) -> None:
@@ -551,7 +575,7 @@ def build_configured_speed(settings_path: str | Path, baseline_path: str | Path)
     class _ConfiguredTransform(Processor):
         def __init__(self) -> None:
             self._adapter = ConfiguredSpeedProcessor(settings, baseline)
-            self._output_si: tuple[Any, Any] | None = None
+            self._output_si: tuple[Any, Any, Any] | None = None
 
         def prepare(self, channels: db.Channels):
             if not isinstance(channels, db.Channels):
@@ -562,20 +586,26 @@ def build_configured_speed(settings_path: str | Path, baseline_path: str | Path)
             self._output_si = (
                 si.Channels(channels=1, samplingRate=rate),
                 si.Channels(channels=1, samplingRate=rate),
+                si.Channels(channels=2, samplingRate=rate),
             )
             return self._output_si
 
         def online(self, channels: db.Channels):
             if self._output_si is None:
                 raise RuntimeError("Configured SPEED is not prepared")
-            strengths = self._adapter.process(np.asarray(channels), channels.TS)
+            strengths, debug_signal = self._adapter.process(np.asarray(channels), channels.TS)
             if strengths.ndim != 2 or strengths.shape[1] != 2:
                 raise RuntimeError(f"Expected two contraction-event columns, got {strengths.shape}")
-            return tuple(
-                db.Channels(output_si, channels.TS, strengths[:, idx:idx + 1])
-                for idx, output_si in enumerate(self._output_si)
+            if debug_signal.ndim != 2 or debug_signal.shape[1] != 2:
+                raise RuntimeError(f"Expected two diagnostic columns, got {debug_signal.shape}")
+            return (
+                db.Channels(self._output_si[0], channels.TS, strengths[:, 0:1]),
+                db.Channels(self._output_si[1], channels.TS, strengths[:, 1:2]),
+                db.Channels(self._output_si[2], channels.TS, debug_signal),
             )
 
-    left_output, right_output = _ConfiguredTransform().call(resonance.input(0))
+    left_output, right_output, debug_output = _ConfiguredTransform().call(resonance.input(0))
     resonance.createOutput(left_output, "left_contraction_event")
     resonance.createOutput(right_output, "right_contraction_event")
+    resonance.createOutput(debug_output, "emg_debug_signal")
+    resonance.createOutput(_ConfiguredTransform()._output_si[2] if False else left_output, "emg_debug_signal")
