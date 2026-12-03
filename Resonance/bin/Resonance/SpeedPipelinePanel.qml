@@ -243,7 +243,6 @@ Item {
                         ToolTip.text: "Единицы амплитуды входного потока. SPEED переводит значения в вольты перед обработкой."
                     }
                 }
-                    }
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
