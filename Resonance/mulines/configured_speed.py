@@ -82,7 +82,7 @@ class SpeedSettings:
     event_detector: ContractionDetectorSettings
     left_wrist_channel: int = 0
     right_wrist_channel: int = 0
-    cardiac_cancellation_enabled: bool = False
+    interchannel_cancellation_enabled: bool = False
     tkeo_enabled: bool = False
     display_mode: str = "pulses"
 
@@ -194,8 +194,12 @@ def read_settings(path: str | Path) -> SpeedSettings:
         bridge_port=integer(bridge_section, "port" if bridge_section == "bridge" else "udp_port", legacy.get("udp_port", 8765)),
         left_wrist_channel=integer("channels", "left_wrist_channel", 0),
         right_wrist_channel=integer("channels", "right_wrist_channel", 0),
-        cardiac_cancellation_enabled=(boolean("artifact_cancellation", "cardiac_enabled")
-                                      if "cardiac_enabled" in cfg.get("artifact_cancellation", {}) else False),
+        interchannel_cancellation_enabled=(
+            boolean("artifact_cancellation", "interchannel_enabled")
+            if "interchannel_enabled" in cfg.get("artifact_cancellation", {})
+            else (boolean("artifact_cancellation", "cardiac_enabled")
+                  if "cardiac_enabled" in cfg.get("artifact_cancellation", {}) else False)
+        ),
         tkeo_enabled=boolean("filter", "tkeo_enabled") if "tkeo_enabled" in cfg.get("filter", {}) else False,
         display_mode=txt("diagnostics", "default_output", "pulses"),
         event_detector=ContractionDetectorSettings(
@@ -225,14 +229,6 @@ def validate_settings(settings: SpeedSettings) -> None:
         raise ValueError("At least one signal channel must be enabled")
     if s.left_channel != 0 and s.left_channel == s.right_channel:
         raise ValueError("left_channel and right_channel must differ, unless disabled")
-    if s.cardiac_cancellation_enabled:
-        missing_wrist = [side for side, finger, wrist in (
-            ("left", s.left_channel, s.left_wrist_channel),
-            ("right", s.right_channel, s.right_wrist_channel),
-        ) if finger and not wrist]
-        if missing_wrist:
-            raise ValueError("Cardiac artifact cancellation requires a wrist reference channel for: "
-                             + ", ".join(missing_wrist))
     for name, channel in (("left_wrist_channel", s.left_wrist_channel), ("right_wrist_channel", s.right_wrist_channel)):
         if channel < 0:
             raise ValueError(f"channels.{name} must be positive or zero when disabled")
@@ -241,8 +237,8 @@ def validate_settings(settings: SpeedSettings) -> None:
     ) if channel]
     if len(active_channels) != len(set(active_channels)):
         raise ValueError("Finger and wrist sensor channels must be distinct")
-    if s.display_mode not in ("pulses", "filtered", "tkeo", "envelope", "cardiac_cancelled"):
-        raise ValueError("diagnostics.default_output must be pulses, filtered, tkeo, envelope or cardiac_cancelled")
+    if s.display_mode not in ("pulses", "filtered", "tkeo", "envelope", "interchannel_cancelled", "cardiac_cancelled"):
+        raise ValueError("diagnostics.default_output must be pulses, filtered, tkeo, envelope or interchannel_cancelled")
     if s.threshold_mode not in ("baseline", "manual"):
         raise ValueError("normalization.threshold_mode must be baseline or manual")
     if s.rolling_window_seconds <= 0:
@@ -360,7 +356,6 @@ class ConfiguredSpeedProcessor:
         self._runtime_recalibration = 0
         self._status_path = self._runtime_path.with_name("speed_runtime_status.json")
         self._last_status_write = 0.0
-        self.last_wrist_samples = np.empty((0, 2), dtype=np.float64)
         self.last_cardiac_cancelled_samples = np.empty((0, 2), dtype=np.float64)
         self.cardiac_canceller = AdaptiveReferenceCanceller(settings.sampling_rate_hz)
         self.display_mode = settings.display_mode
@@ -372,7 +367,7 @@ class ConfiguredSpeedProcessor:
                 f"Input rate {sampling_rate_hz:g} Hz != speed_configurator.json "
                 f"{s.sampling_rate_hz:g} Hz. No automatic resampling."
             )
-        required = max(s.left_channel, s.right_channel, s.left_wrist_channel, s.right_wrist_channel)
+        required = max(s.left_channel, s.right_channel)
         if channel_count < required:
             raise ValueError(
                 f"Input has {channel_count} channels, settings require channel {required} "
@@ -393,9 +388,9 @@ class ConfiguredSpeedProcessor:
             from Bridge.emg_game_bridge import GameBridgePublisher
             self.publisher = GameBridgePublisher(host=s.bridge_host, port=s.bridge_port)
         print(
-            "SPEED config: rate={:g}Hz source={}@{} L={} R={} wrists={}/{} mode={} Bridge={}".format(
+            "SPEED config: rate={:g}Hz source={}@{} flexor={} extensor={} mode={} Bridge={}".format(
                 s.sampling_rate_hz, s.source_stream, s.source_service,
-                s.left_channel, s.right_channel, s.left_wrist_channel, s.right_wrist_channel, s.threshold_mode,
+                s.left_channel, s.right_channel, s.threshold_mode,
                 "enabled" if s.bridge_enabled else "disabled"), flush=True)
 
     def _apply_runtime_control(self, channel_count: int) -> None:
@@ -429,20 +424,15 @@ class ConfiguredSpeedProcessor:
                 tkeo_enabled=bool(filt.get("tkeo_enabled", s.tkeo_enabled)),
                 left_wrist_channel=int(channels.get("left_wrist_channel", s.left_wrist_channel)),
                 right_wrist_channel=int(channels.get("right_wrist_channel", s.right_wrist_channel)),
-                cardiac_cancellation_enabled=bool(artifact.get("cardiac_enabled", s.cardiac_cancellation_enabled)),
+                interchannel_cancellation_enabled=bool(artifact.get("interchannel_enabled", artifact.get("cardiac_enabled", s.interchannel_cancellation_enabled))),
                 display_mode=str(control.get("display_mode", s.display_mode)),
             )
             validate_settings(updated)
-            required = max(updated.left_channel, updated.right_channel,
-                           updated.left_wrist_channel, updated.right_wrist_channel)
+            required = max(updated.left_channel, updated.right_channel)
             if channel_count < required:
                 raise ValueError(f"runtime mapping requires channel {required}, input has {channel_count}")
             filter_changed = make_filter(updated) != make_filter(s)
-            mapping_changed = (
-                updated.left_wrist_channel != s.left_wrist_channel
-                or updated.right_wrist_channel != s.right_wrist_channel
-            )
-            cardiac_changed = updated.cardiac_cancellation_enabled != s.cardiac_cancellation_enabled
+            cardiac_changed = updated.interchannel_cancellation_enabled != s.interchannel_cancellation_enabled
             self.settings = updated
             self.display_mode = updated.display_mode
             if filter_changed and self.interpreter is not None:
@@ -454,13 +444,8 @@ class ConfiguredSpeedProcessor:
                     SignalQualityConfig(signal_low_hz=updated.low_hz, signal_high_hz=updated.high_hz),
                 )
                 self.interpreter.reset()
-            if mapping_changed or cardiac_changed:
+            if cardiac_changed:
                 self.cardiac_canceller.reset()
-            if mapping_changed:
-                print(
-                    f"SPEED wrist mapping applied: left={updated.left_wrist_channel}, "
-                    f"right={updated.right_wrist_channel}", flush=True
-                )
             recalibration = int(control.get("recalibrate", self._runtime_recalibration))
             if recalibration != self._runtime_recalibration:
                 if self.detector is not None:
@@ -484,14 +469,10 @@ class ConfiguredSpeedProcessor:
         payload = {
             "left_raw": float(raw[-1, 0]) if raw.size else 0.0,
             "right_raw": float(raw[-1, 1]) if raw.size else 0.0,
-            "left_wrist_raw": float(self.last_wrist_samples[-1, 0]) if self.last_wrist_samples.size else 0.0,
-            "right_wrist_raw": float(self.last_wrist_samples[-1, 1]) if self.last_wrist_samples.size else 0.0,
             "left_filtered": float(envelope[-1, 0]) if envelope.size else 0.0,
             "right_filtered": float(envelope[-1, 1]) if envelope.size else 0.0,
             "tkeo_enabled": self.settings.tkeo_enabled,
-            "cardiac_cancellation_enabled": self.settings.cardiac_cancellation_enabled,
-            "left_wrist_channel": self.settings.left_wrist_channel,
-            "right_wrist_channel": self.settings.right_wrist_channel,
+            "interchannel_cancellation_enabled": self.settings.interchannel_cancellation_enabled,
             "display_mode": self.display_mode,
             "debug_output_name": "emg_debug_signal",
         }
@@ -514,12 +495,10 @@ class ConfiguredSpeedProcessor:
         for channel, index in enumerate(s.source_indices):
             if index is not None:
                 selected[:, channel] = raw[:, index] * s.unit_scale
-        self.last_wrist_samples = np.zeros((raw.shape[0], 2), dtype=np.float64)
-        for channel, position in enumerate((s.left_wrist_channel, s.right_wrist_channel)):
-            if position:
-                self.last_wrist_samples[:, channel] = raw[:, position - 1] * s.unit_scale
-        if s.cardiac_cancellation_enabled:
-            selected = self.cardiac_canceller.process(selected, self.last_wrist_samples)
+        if s.interchannel_cancellation_enabled:
+            # Each muscle channel is an adaptive reference for the other.
+            # This targets components shared across the two independent EMG placements.
+            selected = self.cardiac_canceller.process(selected, selected[:, ::-1].copy())
         else:
             self.cardiac_canceller.reset()
         self.last_cardiac_cancelled_samples = selected.copy()
@@ -570,7 +549,7 @@ class ConfiguredSpeedProcessor:
                     self._bridge_error_reported = True
 
 
-        if self.display_mode == "cardiac_cancelled":
+        if self.display_mode in ("interchannel_cancelled", "cardiac_cancelled"):
             debug_signal = self.last_cardiac_cancelled_samples
         elif self.display_mode == "filtered":
             debug_signal = filtered_stage
