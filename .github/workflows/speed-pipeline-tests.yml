@@ -29,3 +29,4 @@ jobs:
           python -m unittest discover -s Speed/tests -p "test_pipeline.py" -v
           python -m unittest discover -s Speed/tests -p "test_live_pipeline.py" -v
           python -m unittest discover -s Speed/tests -p "test_live_speed_adapter.py" -v
+          python -m unittest discover -s Speed/tests -p "test_game_events.py" -v
