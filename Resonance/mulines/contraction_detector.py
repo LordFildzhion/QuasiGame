@@ -151,10 +151,27 @@ class ContractionEventDetector:
                     continue
                 threshold = state.max_noise if state.signal_value == 0.0 else 0.75 * state.max_noise
                 if value > threshold:
+                    was_idle = state.signal_value == 0.0
                     state.signal_value = max(state.signal_value, value)
                     state.max_signal_value = max(state.max_signal_value, value)
                     state.quiet_samples = 0
                     state.last_above_ns = stamp
+                    # Emit on contraction onset, not after the user relaxes.
+                    if was_idle:
+                        strength = float(np.clip(
+                            value / max(2.0 * state.max_noise, np.finfo(np.float64).eps),
+                            0.0, 1.0,
+                        ))
+                        events.append(ContractionEvent(
+                            arm=arm,
+                            strength=strength,
+                            sample_index=row,
+                            timestamp_ns=stamp,
+                            peak_rms=value,
+                            max_noise=state.max_noise,
+                            max_signal_value=state.max_signal_value,
+                        ))
+                        pulses[row, channel] = strength
                     continue
                 if state.signal_value == 0.0:
                     continue
@@ -163,16 +180,5 @@ class ContractionEventDetector:
                            if stamp is not None and state.last_above_ns is not None
                            else state.quiet_samples >= self._timeout_samples)
                 if expired:
-                    strength = state.signal_value / state.max_signal_value
-                    events.append(ContractionEvent(
-                        arm=arm,
-                        strength=strength,
-                        sample_index=row,
-                        timestamp_ns=stamp,
-                        peak_rms=state.signal_value,
-                        max_noise=state.max_noise,
-                        max_signal_value=state.max_signal_value,
-                    ))
-                    pulses[row, channel] = strength
                     state.cancel_signal()
         return events, pulses
