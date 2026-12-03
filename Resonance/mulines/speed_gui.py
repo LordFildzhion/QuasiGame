@@ -31,7 +31,7 @@ class SpeedControlWindow(QWidget):
         artifact = config.get("artifact_cancellation", {})
 
         self.setWindowTitle("SPEED — EMG realtime control")
-        self.resize(560, 650)
+        self.resize(560, 760)
         outer = QVBoxLayout(self)
 
         intro = QLabel(
