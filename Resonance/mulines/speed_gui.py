@@ -158,7 +158,8 @@ class SpeedControlWindow:
             self.readout.configure(
                 text=(f"{label}\nЛевый канал:  {left:+.6e}\nПравый канал: {right:+.6e}\n"
                       f"TKEO: {'ON' if status['tkeo_enabled'] else 'OFF'}\n"
-                      f"Запястье L/R: {status['left_wrist_channel']} / {status['right_wrist_channel']}")
+                      f"Запястье L/R: {status['left_wrist_channel']} / {status['right_wrist_channel']}\\n"
+                      f"Запястье raw: {status.get('left_wrist_raw', 0.0):+.3e} / {status.get('right_wrist_raw', 0.0):+.3e} V")
             )
         except (OSError, ValueError, KeyError):
             pass
