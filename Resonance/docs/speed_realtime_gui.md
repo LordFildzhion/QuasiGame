@@ -2,9 +2,9 @@
 
 ## Launch
 
-Run `Resonance/SPEED.bat`. It starts the separate Tkinter control window and then starts SPEED.exe. The GUI and processor exchange small JSON files in `Resonance/params`; the SPEED processing loop polls the control file and applies accepted filter changes between blocks.
+Run `Resonance/SPEED.bat`. It starts the separate PyQt5 control window and then starts SPEED.exe. The GUI and processor exchange small JSON files in `Resonance/params`; the SPEED processing loop polls the control file and applies accepted filter changes between blocks.
 
-The GUI requires the bundled Python interpreter to include Tkinter. If the window does not open, verify that `Resonance/python/pythonw.exe` or `python.exe` exists and that Tkinter is included in that Python distribution.
+The GUI uses PyQt5, which is already used by the repository's `pyqt5_test.py`. It is launched with the bundled Python interpreter (`pythonw.exe` when available).
 
 ## Live controls
 
