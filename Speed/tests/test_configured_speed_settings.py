@@ -108,12 +108,12 @@ class ConfiguredSpeedSettingsTests(unittest.TestCase):
         )
 
     def test_current_profile_uses_separate_bridge_and_event_mode(self):
-        settings = read_settings(ROOT / "Resonance" / "params" / "speed_configurator.json")
+        settings = read_settings(ROOT / "Speed" / "config" / "speed_configurator.json")
         self.assertTrue(settings.bridge_enabled)
         self.assertEqual(settings.bridge_host, "127.0.0.1")
         self.assertEqual(settings.bridge_port, 8765)
-        self.assertEqual(settings.left_channel, 0)
-        self.assertEqual(settings.right_channel, 2)
+        self.assertEqual(settings.left_channel, 66)
+        self.assertEqual(settings.right_channel, 67)
         self.assertEqual(settings.event_detector.calibration_seconds, 5.0)
         self.assertEqual(settings.event_detector.signal_timeout, 0.3)
 
