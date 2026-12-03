@@ -118,7 +118,9 @@ class ContractionEventDetector:
             stamp = int(times[row]) if times is not None else None
             if stamp is not None and self._last_timestamp_ns is not None:
                 delta = stamp - self._last_timestamp_ns
-                if delta <= 0 or delta > self._gap_limit_ns:
+                if delta <= 0:
+                    continue
+                if delta > self._gap_limit_ns:
                     self._restart_calibration()
             self._last_timestamp_ns = stamp
             for channel, arm in enumerate(self.ARMS):
