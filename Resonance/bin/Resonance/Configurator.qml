@@ -862,7 +862,6 @@ ApplicationWindow
 
         SpeedPipelinePanel {
             id: speedPipelinePanel
-            active: root.isSpeedServiceSelected()
             SplitView.fillWidth: true
             SplitView.preferredHeight: 360
             SplitView.minimumHeight: 240
