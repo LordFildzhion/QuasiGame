@@ -79,6 +79,9 @@ class SpeedSettings:
     bridge_port: int
 
     event_detector: ContractionDetectorSettings
+    left_wrist_channel: int = 0
+    right_wrist_channel: int = 0
+    tkeo_enabled: bool = False
 
     @property
     def source_indices(self) -> tuple[int | None, int | None]:
@@ -186,6 +189,9 @@ def read_settings(path: str | Path) -> SpeedSettings:
         bridge_enabled=boolean(bridge_section, "enabled" if bridge_section == "bridge" else "udp_enabled"),
         bridge_host=txt(bridge_section, "host" if bridge_section == "bridge" else "udp_host", legacy.get("udp_host", "127.0.0.1")),
         bridge_port=integer(bridge_section, "port" if bridge_section == "bridge" else "udp_port", legacy.get("udp_port", 8765)),
+        left_wrist_channel=integer("channels", "left_wrist_channel", 0),
+        right_wrist_channel=integer("channels", "right_wrist_channel", 0),
+        tkeo_enabled=boolean("filter", "tkeo_enabled") if "tkeo_enabled" in cfg.get("filter", {}) else False,
         event_detector=ContractionDetectorSettings(
             calibration_seconds=num("event_detection", "calibration_seconds", 5.0),
             signal_timeout=num("event_detection", "signal_timeout", 0.3),
@@ -213,6 +219,9 @@ def validate_settings(settings: SpeedSettings) -> None:
         raise ValueError("At least one signal channel must be enabled")
     if s.left_channel != 0 and s.left_channel == s.right_channel:
         raise ValueError("left_channel and right_channel must differ, unless disabled")
+    for name, channel in (("left_wrist_channel", s.left_wrist_channel), ("right_wrist_channel", s.right_wrist_channel)):
+        if channel < 0:
+            raise ValueError(f"channels.{name} must be positive or zero when disabled")
     if s.threshold_mode not in ("baseline", "manual"):
         raise ValueError("normalization.threshold_mode must be baseline or manual")
     if s.rolling_window_seconds <= 0:
@@ -240,6 +249,7 @@ def make_filter(s: SpeedSettings) -> FilterConfig:
         rms_window_ms=s.rms_window_ms,
         attack_ms=s.attack_ms,
         release_ms=s.release_ms,
+        tkeo_enabled=s.tkeo_enabled,
     )
 
 
@@ -332,7 +342,7 @@ class ConfiguredSpeedProcessor:
                 f"Input rate {sampling_rate_hz:g} Hz != speed_configurator.json "
                 f"{s.sampling_rate_hz:g} Hz. No automatic resampling."
             )
-        required = max(s.left_channel, s.right_channel)
+        required = max(s.left_channel, s.right_channel, s.left_wrist_channel, s.right_wrist_channel)
         if channel_count < required:
             raise ValueError(
                 f"Input has {channel_count} channels, settings require channel {required} "
