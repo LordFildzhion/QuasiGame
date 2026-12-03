@@ -6,10 +6,10 @@
     "input_units": "V"
   },
   "channels": {
-    "left_channel": 0,
-    "right_channel": 2,
-    "left_sensor_name": "left_p",
-    "right_sensor_name": "right_p",
+    "left_channel": 66,
+    "right_channel": 67,
+    "left_sensor_name": "flexor",
+    "right_sensor_name": "extensor",
     "left_wrist_channel": 0,
     "right_wrist_channel": 0
   },
