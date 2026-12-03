@@ -17,9 +17,14 @@
   },
   "notes": {
     "channel_numbering": "1-based input channel numbers; 0 means disabled",
-    "stage": "input routing plus standalone Stage 2 filtering, Stage 3 TKEO, Stage 4 envelope and Stage 5 adaptive contraction detector; runtime chain and GUI integration are not connected yet"
+    "acquisition": "pipeline_gui.py connects directly to the named LSL stream using pylsl",
+    "stage1": "common-component suppression is intentionally bypassed until a clean implementation is independently validated",
+    "game_output": "the lab previews and validates the new pipeline; it does not publish game events to Bridge or replace the legacy runtime"
   },
   "stages": {
+    "common_mode": {
+      "enabled": false
+    },
     "filtering": {
       "enabled": true,
       "low_hz": 20,
