@@ -214,7 +214,9 @@ class RollingNormalizer:
 
             if timestamps is not None and self._last_timestamp_ns is not None:
                 delta = int(timestamps[row]) - self._last_timestamp_ns
-                if delta <= 0 or delta > self._gap_limit_ns:
+                if delta <= 0:
+                    continue
+                if delta > self._gap_limit_ns:
                     self._reset_history()
                     self._last_timestamp_ns = None
 
