@@ -167,6 +167,15 @@ Item {
         return true
     }
 
+    function recalibrateGame() {
+        if (!saveSettings())
+            return
+        const current = Number(settings.value("game_recalibrate_counter", 0))
+        settings.setValue("game_recalibrate_counter", current + 1)
+        settings.sync()
+        statusLabel.text = "Калибровка силы игры сброшена. После калибровки покоя выполни по 3 сильных сокращения каждой подключённой рукой."
+    }
+
     function recalibrate() {
         if (!saveSettings())
             return
@@ -464,6 +473,23 @@ Item {
                         Layout.fillWidth: true
                         ToolTip.visible: hovered
                         ToolTip.text: "Период после выключения, в течение которого новый onset не регистрируется."
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "Подключение к игре"
+                Layout.fillWidth: true
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: "SPEED отправляет в игру одно UDP-событие после завершения каждого сокращения (127.0.0.1:8765). При первом запуске выполни 3 сильных привычных сокращения каждой подключённой рукой. Эти повторы используются только для калибровки и не отправляются в игру. Следующие сокращения нормализуются относительно максимума калибровочных повторов в диапазон 0–1."
+                    }
+                    Button {
+                        text: "Перекалибровать силу для игры"
+                        onClicked: settingsWindow.recalibrateGame()
                     }
                 }
             }

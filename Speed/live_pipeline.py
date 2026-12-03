@@ -20,6 +20,7 @@ try:
     from .tkeo_stage import PerHandTkeoStage, TkeoConfig
     from .envelope_stage import EnvelopeConfig, PerHandEnvelopeStage
     from .contraction_detector_stage import DetectorConfig, PerHandContractionDetector
+    from .game_events import ContractionGameCalibrator, GameContractionEvent
 except ImportError:
     from pipeline import InputRouter, layout_from_dict
     from common_mode_stage import PerHandCommonModeStage
@@ -27,6 +28,7 @@ except ImportError:
     from tkeo_stage import PerHandTkeoStage, TkeoConfig
     from envelope_stage import EnvelopeConfig, PerHandEnvelopeStage
     from contraction_detector_stage import DetectorConfig, PerHandContractionDetector
+    from game_events import ContractionGameCalibrator, GameContractionEvent
 
 
 PREVIEW_STAGES = (
@@ -43,6 +45,8 @@ class PipelineResult:
     detection: Any
     sampling_rate_hz: float
     detector_ready: Mapping[str, bool]
+    game_events: tuple[GameContractionEvent, ...]
+    game_calibration: Mapping[str, tuple[int, int, float | None]]
 
 
 class LiveEmgPipeline:
@@ -117,6 +121,7 @@ class LiveEmgPipeline:
         # it into the two legacy muscle slots to preserve the 4-channel stream.
         self._right_strength_peak = 0.0
         self._left_strength_peak = 0.0
+        self.game_calibrator = ContractionGameCalibrator(int(self.config.get("_game_calibration_repetitions", 3)))
 
     def reset(self) -> None:
         """Reset all streaming state after a source discontinuity or config change."""
@@ -127,6 +132,7 @@ class LiveEmgPipeline:
         self.detector.reset()
         self._right_strength_peak = 0.0
         self._left_strength_peak = 0.0
+        self.game_calibrator.reset()
 
     def recalibrate(self) -> None:
         """Restart only the detector's quiet-baseline calibration."""
@@ -179,6 +185,10 @@ class LiveEmgPipeline:
             "hand_strength": np.repeat(np.asarray(hand_strength)[:, None], 2, axis=1),
         }
 
+    def recalibrate_game(self) -> None:
+        """Restart per-hand maximum-contraction calibration without resetting DSP."""
+        self.game_calibrator.reset()
+
     def process(self, samples: np.ndarray, timestamps_ns: np.ndarray,
                 sampling_rate_hz: float | None = None) -> PipelineResult:
         source = self.router.process(samples, timestamps_ns, sampling_rate_hz)
@@ -197,6 +207,21 @@ class LiveEmgPipeline:
         left_strength, self._left_strength_peak = self._update_hand_strength(
             envelope.left.envelope_v2, detection.left, self._left_strength_peak
         )
+
+        game_events: list[GameContractionEvent] = []
+        for index, timestamp_ns in enumerate(source.timestamps_ns):
+            right_event = self.game_calibrator.process(
+                "right", bool(detection.right.active[index]),
+                float(right_strength[index]), int(timestamp_ns),
+            )
+            left_event = self.game_calibrator.process(
+                "left", bool(detection.left.active[index]),
+                float(left_strength[index]), int(timestamp_ns),
+            )
+            if right_event is not None:
+                game_events.append(right_event)
+            if left_event is not None:
+                game_events.append(left_event)
 
         right = self._hand_preview(
             source.right.samples_v, common.right.common_mode_cancelled_v,
@@ -219,5 +244,10 @@ class LiveEmgPipeline:
             detector_ready={
                 "right": detection.right.ready,
                 "left": detection.left.ready,
+            },
+            game_events=tuple(game_events),
+            game_calibration={
+                "right": self.game_calibrator.progress("right"),
+                "left": self.game_calibrator.progress("left"),
             },
         )

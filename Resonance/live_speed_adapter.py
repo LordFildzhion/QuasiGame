@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from Speed.live_pipeline import LiveEmgPipeline
+from Bridge.emg_game_bridge import GameBridgePublisher
 
 
 OUTPUT_NAME = "SPEED_signal"
@@ -125,8 +126,12 @@ def _read_config(config_path: Path, settings_path: Path, sampling_rate_hz: float
         raise ValueError(f"Invalid SPEED output_stage={output_stage!r}")
     config["_output_stage"] = output_stage
 
+    config["_game_calibration_repetitions"] = get_int("game_calibration_repetitions", 3)
+    if config["_game_calibration_repetitions"] < 1:
+        raise ValueError("game_calibration_repetitions must be positive")
     recalibration_counter = get_int("recalibrate_counter", 0)
-    return config, recalibration_counter
+    game_calibration_counter = get_int("game_recalibrate_counter", 0)
+    return config, recalibration_counter, game_calibration_counter
 
 
 class _LivePipelineTransform:
@@ -138,7 +143,7 @@ class _LivePipelineTransform:
         self.sampling_rate_hz = float(sampling_rate_hz)
         # Start with the checked-in JSON defaults first. If the UI settings
         # file is malformed at startup, keep this known-good pipeline alive.
-        base_config, _ = _read_config(
+        base_config, _, _ = _read_config(
             self.config_path, Path("__speed_missing_settings__.ini"), self.sampling_rate_hz
         )
         self.output_stage = base_config.pop("_output_stage", "envelope")
@@ -149,6 +154,9 @@ class _LivePipelineTransform:
         self.settings_fingerprint: str | None = None
         self.failed_settings_fingerprint: str | None = None
         self.recalibration_counter = 0
+        self.game_calibration_counter = 0
+        self.publisher = GameBridgePublisher()
+        self._calibration_logged: set[str] = set()
         self._input_diagnostic_printed = False
         self.reload(force=True)
 
@@ -160,7 +168,7 @@ class _LivePipelineTransform:
                 return
 
             settings_text = raw_settings.decode("utf-8-sig") if raw_settings else None
-            config, recalibration_counter = _read_config(
+            config, recalibration_counter, game_calibration_counter = _read_config(
                 self.config_path, self.settings_path, self.sampling_rate_hz,
                 settings_text=settings_text,
             )
@@ -171,14 +179,20 @@ class _LivePipelineTransform:
             recalibration_requested = (
                 not changed and recalibration_counter != self.recalibration_counter
             )
+            game_recalibration_requested = (
+                not changed and game_calibration_counter != self.game_calibration_counter
+            )
             if changed:
                 candidate = LiveEmgPipeline(config)
                 self.pipeline = candidate
                 self.config_signature = signature
             elif recalibration_requested:
                 self.pipeline.recalibrate()
+            elif game_recalibration_requested:
+                self.pipeline.recalibrate_game()
 
             self.recalibration_counter = recalibration_counter
+            self.game_calibration_counter = game_calibration_counter
             self.settings_fingerprint = fingerprint
             self.failed_settings_fingerprint = None
 
@@ -196,6 +210,9 @@ class _LivePipelineTransform:
             )
             if recalibration_requested:
                 print("SPEED: detector quiet-baseline recalibration requested", flush=True)
+            if game_recalibration_requested:
+                self._calibration_logged.clear()
+                print("SPEED: game strength calibration restarted; perform 3 strong contractions per enabled hand", flush=True)
         except Exception as exc:
             # Keep the last known-good pipeline. Do not mark a malformed or
             # partially-written file as applied: retry it on the next data block.
@@ -231,6 +248,20 @@ class _LivePipelineTransform:
             np.asarray(channels.TS, dtype=np.int64),
             sampling_rate_hz=self.sampling_rate_hz,
         )
+        if frame.game_events:
+            try:
+                sent = self.publisher.publish_events(frame.game_events)
+                if sent:
+                    print(f"SPEED: sent {sent} calibrated contraction event(s) to QuasiGame", flush=True)
+            except OSError as exc:
+                print(f"SPEED: UDP game bridge send failed: {exc}", flush=True)
+
+        for hand, progress in frame.game_calibration.items():
+            count, total, reference = progress
+            if reference is not None and hand not in self._calibration_logged:
+                print(f"SPEED: {hand} game strength calibrated from {total} contractions; reference={reference:.6g} V^2", flush=True)
+                self._calibration_logged.add(hand)
+
         stage = self.output_stage
         if stage not in OUTPUT_STAGES:
             stage = "envelope"
