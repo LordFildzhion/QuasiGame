@@ -43,7 +43,7 @@ class _TwoChannelTkeo:
 
     def reset(self) -> None:
         self._previous = np.zeros((2, 2), dtype=np.float64)
-        self._ready = np.zeros(2, dtype=bool)
+        self._count = np.zeros(2, dtype=np.int64)
 
     @staticmethod
     def validate(samples: np.ndarray) -> np.ndarray:
@@ -61,21 +61,18 @@ class _TwoChannelTkeo:
         output = np.zeros_like(data)
         for index, sample in enumerate(data):
             for channel in range(2):
-                if self._ready[channel]:
+                count = self._count[channel]
+                if count >= 2:
                     previous2, previous1 = self._previous[channel]
                     output[index, channel] = previous1 * previous1 - previous2 * sample[channel]
                     self._previous[channel, 0] = previous1
                     self._previous[channel, 1] = sample[channel]
+                elif count == 1:
+                    self._previous[channel, 0] = self._previous[channel, 1]
+                    self._previous[channel, 1] = sample[channel]
                 else:
-                    # Keep the first two samples until a full three-point
-                    # window exists. The first valid result is emitted at n=2.
-                    if self._previous[channel, 0] == 0.0 and self._previous[channel, 1] == 0.0:
-                        self._previous[channel, 1] = sample[channel]
-                        self._ready[channel] = True
-                    else:
-                        self._previous[channel, 0] = self._previous[channel, 1]
-                        self._previous[channel, 1] = sample[channel]
-                        self._ready[channel] = True
+                    self._previous[channel, 1] = sample[channel]
+                self._count[channel] += 1
         return output
 
 
