@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 from PyQt5.QtCore import QTimer
@@ -203,6 +204,11 @@ class SpeedControlWindow(QWidget):
 
     def refresh_status(self) -> None:
         try:
+            if time.time() - self.status_path.stat().st_mtime > 2.0:
+                self.status_label.setText(
+                    "SPEED не передаёт данные. Проверь, запущен ли сервис и подключён ли входной поток."
+                )
+                return
             with self.status_path.open("r", encoding="utf-8") as file:
                 status = json.load(file)
             mode = status.get("display_mode", "ожидание")
