@@ -82,8 +82,8 @@ Item {
         const selectedStage = String(settings.value("output_stage", "envelope"))
         outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
 
-        rightFlexor.text = String(settings.value("right_flexor", "66"))
-        rightExtensor.text = String(settings.value("right_extensor", "67"))
+        rightFlexor.text = String(settings.value("right_flexor", "65"))
+        rightExtensor.text = String(settings.value("right_extensor", "66"))
         leftFlexor.text = String(settings.value("left_flexor", "0"))
         leftExtensor.text = String(settings.value("left_extensor", "0"))
         inputUnits.currentIndex = Math.max(0, ["V", "mV", "uV"].indexOf(
@@ -309,7 +309,7 @@ Item {
                     Label { text: "Правая" }
                     TextField {
                         id: rightFlexor
-                        text: "66"
+                        text: "65"
                         selectByMouse: true
                         Layout.fillWidth: true
                         Layout.minimumWidth: 72
@@ -318,7 +318,7 @@ Item {
                     }
                     TextField {
                         id: rightExtensor
-                        text: "67"
+                        text: "66"
                         selectByMouse: true
                         Layout.fillWidth: true
                         Layout.minimumWidth: 72
