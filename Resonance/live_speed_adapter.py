@@ -10,6 +10,7 @@ import configparser
 import hashlib
 import json
 import math
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -243,14 +244,35 @@ def build_live_speed(config_path: str | Path, settings_path: str | Path) -> None
             self._output_si: Any | None = None
 
         def prepare(self, channels: db.Channels):
-            if not isinstance(channels, db.Channels):
-                raise TypeError("SPEED expects a numeric Resonance Channels stream")
+            print("SPEED: prepare started", flush=True)
+            try:
+                if not isinstance(channels, db.Channels):
+                    raise TypeError(
+                        f"SPEED expects a numeric Resonance Channels stream, got {type(channels)!r}"
+                    )
 
-            rate = float(channels.SI.samplingRate)
-            self._runtime = _LivePipelineTransform(config_file, settings_file, rate)
+                print(
+                    "SPEED: prepare input metadata: "
+                    f"SI={channels.SI!r}, "
+                    f"samplingRate={getattr(channels.SI, 'samplingRate', '<missing>')!r}, "
+                    f"channels={getattr(channels.SI, 'channels', '<missing>')!r}",
+                    flush=True,
+                )
+                rate = float(channels.SI.samplingRate)
+                if not math.isfinite(rate) or rate <= 0:
+                    raise ValueError(f"Invalid Resonance sampling rate: {rate!r}")
 
-            self._output_si = si.Channels(channels=4, samplingRate=rate)
-            return (self._output_si,)
+                print(f"SPEED: initializing pipeline at {rate:g} Hz", flush=True)
+                self._runtime = _LivePipelineTransform(config_file, settings_file, rate)
+
+                print("SPEED: creating 4-channel output metadata", flush=True)
+                self._output_si = si.Channels(channels=4, samplingRate=rate)
+                print("SPEED: prepare completed", flush=True)
+                return (self._output_si,)
+            except Exception:
+                print("SPEED: exception inside prepare:", flush=True)
+                traceback.print_exc()
+                raise
 
         def online(self, channels: db.Channels):
             if self._runtime is None:
@@ -261,5 +283,15 @@ def build_live_speed(config_path: str | Path, settings_path: str | Path) -> None
             values = self._runtime.process(channels)
             return (db.Channels(self._output_si, channels.TS, values),)
 
-    (stream,) = _ResonanceLiveTransform().call(resonance.input(0))
-    resonance.createOutput(stream, OUTPUT_NAME)
+    try:
+        print("SPEED: connecting Resonance input(0)", flush=True)
+        source = resonance.input(0)
+        print(f"SPEED: input(0) resolved: {source!r}", flush=True)
+        (stream,) = _ResonanceLiveTransform().call(source)
+        print("SPEED: processor call completed; registering output", flush=True)
+        resonance.createOutput(stream, OUTPUT_NAME)
+        print(f"SPEED: output {OUTPUT_NAME!r} registered", flush=True)
+    except Exception:
+        print("SPEED: exception while attaching processor:", flush=True)
+        traceback.print_exc()
+        raise
