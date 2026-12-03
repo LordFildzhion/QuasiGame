@@ -6,9 +6,7 @@ import QtCore
 GroupBox {
     id: root
     title: "SPEED — обработка ЭМГ"
-    property bool active: false
     signal previewRequested(int viewerIndex, string streamName)
-    visible: active
 
     Settings {
         id: settings
@@ -17,6 +15,10 @@ GroupBox {
     }
 
     function loadSettings() {
+        const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector"]
+        const selectedStage = String(settings.value("output_stage", "envelope"))
+        outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
+
         rightFlexor.text = String(settings.value("right_flexor", "66"))
         rightExtensor.text = String(settings.value("right_extensor", "67"))
         leftFlexor.text = String(settings.value("left_flexor", "0"))
@@ -63,6 +65,7 @@ GroupBox {
             }
         }
 
+        settings.setValue("output_stage", outputStage.currentValue)
         settings.setValue("right_flexor", Number(rightFlexor.text))
         settings.setValue("right_extensor", Number(rightExtensor.text))
         settings.setValue("left_flexor", Number(leftFlexor.text))
@@ -358,42 +361,43 @@ GroupBox {
             }
 
             GroupBox {
-                title: "Предпросмотр в графиках Resonance"
+                title: "Единственный выход SPEED"
                 Layout.fillWidth: true
-                GridLayout {
+                ColumnLayout {
                     anchors.fill: parent
-                    columns: 2
-                    Label { text: "График 1" }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: "В SPEED публикуется один поток SPEED_signal. Здесь выбирается этап, который он выдаёт. После применения оба графика Resonance могут открыть этот же поток."
+                    }
+                    Label { text: "Этап на выходе" }
                     ComboBox {
-                        id: preview1
+                        id: outputStage
+                        Layout.fillWidth: true
                         textRole: "label"
+                        valueRole: "value"
                         model: [
-                            { label: "Исходный сигнал", stream: "SPEED_pipeline_raw" },
-                            { label: "Общий компонент (bypass)", stream: "SPEED_pipeline_common_mode" },
-                            { label: "После фильтра", stream: "SPEED_pipeline_filtered" },
-                            { label: "TKEO", stream: "SPEED_pipeline_tkeo" },
-                            { label: "Выпрямленный TKEO", stream: "SPEED_pipeline_rectified" },
-                            { label: "Огибающая", stream: "SPEED_pipeline_envelope" },
-                            { label: "Детектор", stream: "SPEED_pipeline_detector" }
+                            { label: "Исходный сигнал", value: "raw" },
+                            { label: "Общий компонент (bypass)", value: "common_mode" },
+                            { label: "После фильтра", value: "filtered" },
+                            { label: "TKEO", value: "tkeo" },
+                            { label: "Выпрямленный TKEO", value: "rectified" },
+                            { label: "Огибающая", value: "envelope" },
+                            { label: "Детектор", value: "detector" }
                         ]
                         ToolTip.visible: hovered
-                        ToolTip.text: "Выбери этап, который нужно открыть в первом существующем графике Resonance."
+                        ToolTip.text: "Выбери, какой этап обработки будет передаваться через единственный выход SPEED_signal. Смена этапа не создаёт новый поток."
                     }
-                    Label { text: "График 2" }
-                    ComboBox {
-                        id: preview2
-                        textRole: "label"
-                        model: preview1.model
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Выбери этап независимо от первого графика для второго существующего графика Resonance."
-                    }
-                    Button {
-                        text: "Показать в графике 1"
-                        onClicked: root.previewRequested(1, preview1.model[preview1.currentIndex].stream)
-                    }
-                    Button {
-                        text: "Показать в графике 2"
-                        onClicked: root.previewRequested(2, preview2.model[preview2.currentIndex].stream)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            text: "Открыть SPEED_signal в графике 1"
+                            onClicked: root.previewRequested(1, "SPEED_signal")
+                        }
+                        Button {
+                            text: "Открыть SPEED_signal в графике 2"
+                            onClicked: root.previewRequested(2, "SPEED_signal")
+                        }
                     }
                 }
             }
@@ -414,7 +418,7 @@ GroupBox {
                 id: statusLabel
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "Настройки SPEED. Выбери этапы и нажми «Применить настройки»."
+                text: "Настройки SPEED. Выбери один этап для SPEED_signal и нажми «Применить настройки»."
             }
         }
     }
