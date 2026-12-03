@@ -10,7 +10,7 @@ SPEED содержит независимые этапы обработки си
 
 Resonance получает входные блоки и передаёт их в `Resonance/live_speed_adapter.py`. Адаптер вызывает `Speed.live_pipeline.LiveEmgPipeline` и публикует промежуточные этапы как обычные потоки Resonance. LSL-подключение и графики остаются внутри Resonance.
 
-Панель `Resonance/bin/Resonance/SpeedPipelinePanel.qml` встроена в существующий Configurator и появляется при выборе SPEED в списке Services. Она позволяет:
+Панель `Resonance/bin/Resonance/SpeedPipelinePanel.qml` встроена в существующий Configurator и доступна постоянно, даже если сервис SPEED ещё не выбран или не запущен. Она позволяет:
 - менять маршрутизацию каналов и единицы измерения;
 - независимо включать и обходить фильтрацию, TKEO, огибающую и детектор;
 - менять параметры фильтра, огибающей и детектора;
@@ -19,21 +19,10 @@ Resonance получает входные блоки и передаёт их в
 
 `Resonance/SPEED.bat` запускает только SPEED service; отдельное окно SPEED GUI больше не используется. Настройки панели сохраняются в `Speed/config/pipeline_settings.ini`. Адаптер перечитывает их на границе блока данных. Изменение параметров пересоздаёт конвейер и сбрасывает его потоковое состояние; кнопка перекалибровки сбрасывает только baseline детектора.
 
-## Выходные потоки Resonance
+## Единственный выход Resonance
 
-| Поток | Содержимое |
-|---|---|
-| `SPEED_pipeline_raw` | Маршрутизированные исходные сигналы |
-| `SPEED_pipeline_common_mode` | Текущий bypass общего компонента |
-| `SPEED_pipeline_filtered` | После фильтрации |
-| `SPEED_pipeline_tkeo` | После TKEO |
-| `SPEED_pipeline_rectified` | После выпрямления |
-| `SPEED_pipeline_envelope` | Энергетическая огибающая |
-| `SPEED_pipeline_detector` | Состояния flexor/extensor детектора |
-| `SPEED_pipeline_threshold_high` / `_low` | Пороговые значения детектора |
-| `SPEED_pipeline_hand_active` | Состояния правой и левой руки |
+SPEED публикует ровно один поток: `SPEED_signal`. Его состав всегда одинаковый: четыре канала в порядке правая flexor, правая extensor, левая flexor, левая extensor. Встроенная панель Configurator выбирает, какой этап конвейера передаётся в этот выход: raw, common-mode bypass, filtered, TKEO, rectified, envelope или detector. Переключение этапа не создаёт новых потоков и не сбрасывает состояние фильтров/детектора. Оба существующих графика Resonance могут быть направлены на один и тот же `SPEED_signal`.
 
-В потоках этапов, кроме `hand_active`, порядок четырёх каналов: правая flexor, правая extensor, левая flexor, левая extensor. У `hand_active` два канала: правая и левая рука.
 
 ## Этапы обработки
 
