@@ -153,6 +153,9 @@ class StreamingEMGFrontEnd:
         self._rms_zi: np.ndarray | None = None
         self._smoothed = np.zeros(2, dtype=np.float64)
         self._last_timestamp_ns: int | None = None
+        self.last_filtered_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_tkeo_samples = np.empty((0, 2), dtype=np.float64)
+        self.last_envelope_samples = np.empty((0, 2), dtype=np.float64)
         if self._tkeo is not None:
             self._tkeo.reset()
 
@@ -163,9 +166,10 @@ class StreamingEMGFrontEnd:
         if self._tkeo is not None:
             self._tkeo.reset()
 
-    def _process_contiguous(self, samples: np.ndarray) -> np.ndarray:
+    def _process_contiguous(self, samples: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         if samples.shape[0] == 0:
-            return np.empty((0, 2), dtype=np.float64)
+            empty = np.empty((0, 2), dtype=np.float64)
+            return empty, empty, empty
 
         if self._sos_zi is None:
             steady = signal.sosfilt_zi(self._sos)
@@ -205,7 +209,7 @@ class StreamingEMGFrontEnd:
             right += (attack if current_right >= right else release) * (current_right - right)
             smoothed[index, 0], smoothed[index, 1] = left, right
         self._smoothed[:] = left, right
-        return smoothed
+        return smoothed, filtered, energy
 
     def process(
         self,
@@ -223,6 +227,8 @@ class StreamingEMGFrontEnd:
             timestamps = None
 
         output = np.zeros_like(values, dtype=np.float64)
+        filtered_output = np.full_like(values, np.nan, dtype=np.float64)
+        energy_output = np.full_like(values, np.nan, dtype=np.float64)
         valid = np.isfinite(values).all(axis=1)
         index = 0
         while index < values.shape[0]:
@@ -249,13 +255,19 @@ class StreamingEMGFrontEnd:
                         break
                 end += 1
 
-            output[index:end] = self._process_contiguous(values[index:end])
+            envelope, filtered, energy = self._process_contiguous(values[index:end])
+            output[index:end] = envelope
+            filtered_output[index:end] = filtered
+            energy_output[index:end] = energy
             if timestamps is not None:
                 self._last_timestamp_ns = int(timestamps[end - 1])
             else:
                 self._last_timestamp_ns = None
             index = end
 
+        self.last_filtered_samples = filtered_output
+        self.last_tkeo_samples = energy_output
+        self.last_envelope_samples = output.copy()
         return output
 
 
