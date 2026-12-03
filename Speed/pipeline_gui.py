@@ -60,6 +60,8 @@ class LslWorker(QThread):
         self._stop_requested = threading.Event()
         self._inlet = None
         self._pipeline: LiveEmgPipeline | None = None
+        self._actual_rate: float | None = None
+        self._stream_channels = 0
 
     def update_config(self, config: dict[str, Any]) -> None:
         self._commands.put(("config", copy.deepcopy(config)))
@@ -85,8 +87,20 @@ class LslWorker(QThread):
                         self._inlet.close_stream()
                     self._inlet = None
                     self._pipeline = None
+                    self._actual_rate = None
+                    self._stream_channels = 0
                 elif self._inlet is not None:
+                    configured_rate = float(self._config["source"]["sampling_rate_hz"])
+                    if self._actual_rate is not None and not math.isclose(
+                        self._actual_rate, configured_rate, abs_tol=0.05, rel_tol=0
+                    ):
+                        raise ValueError(
+                            f"Частота источника {self._actual_rate:g} Гц не совпадает с новой "
+                            f"настройкой {configured_rate:g} Гц. Перепроверьте частоту."
+                        )
                     self._pipeline = LiveEmgPipeline(self._config)
+                    if self._stream_channels < self._pipeline.layout.required_channel_count:
+                        raise ValueError("Новая маршрутизация использует канал, которого нет в текущем LSL-потоке.")
                     self.status_changed.emit("Настройки применены; потоковая обработка перезапущена.")
             elif command == "recalibrate" and self._pipeline is not None:
                 self._pipeline.recalibrate()
@@ -126,6 +140,8 @@ class LslWorker(QThread):
                             "автоматического ресемплинга нет."
                         )
                     self._pipeline = LiveEmgPipeline(self._config)
+                    self._actual_rate = rate
+                    self._stream_channels = channels
                     required = self._pipeline.layout.required_channel_count
                     if channels < required:
                         raise ValueError(
@@ -148,6 +164,8 @@ class LslWorker(QThread):
                         self._inlet.close_stream()
                         self._inlet = None
                         self._pipeline = None
+                        self._actual_rate = None
+                        self._stream_channels = 0
                     else:
                         self.msleep(5)
                     continue
@@ -175,6 +193,8 @@ class LslWorker(QThread):
                         pass
                 self._inlet = None
                 self._pipeline = None
+                self._actual_rate = None
+                self._stream_channels = 0
                 self.msleep(500)
 
         if self._inlet is not None:
