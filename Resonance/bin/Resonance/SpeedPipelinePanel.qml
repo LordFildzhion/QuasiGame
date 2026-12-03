@@ -14,9 +14,15 @@ Item {
     // or on the process working directory.
     readonly property url settingsFileUrl: {
         const args = Qt.application.arguments
-        const executablePath = String(args.length > 0 ? args[0] : "").replace(/\\/g, "/")
+        // Normalize visually identical Cyrillic "С" and whitespace after the Windows drive colon.
+        let executablePath = String(args.length > 0 ? args[0] : "").trim().replace(/\\/g, "/")
+        executablePath = executablePath.replace(/^([A-Za-z\u0421\u0441]):\s*\//, function(match, drive) {
+            const normalizedDrive = (drive === "\u0421" || drive === "\u0441") ? "C" : drive
+            return normalizedDrive + ":/"
+        })
         const separator = executablePath.lastIndexOf("/")
         if (separator < 0 || !/^[A-Za-z]:\//.test(executablePath))
+            return ""
             return ""
         const executableDirectory = executablePath.substring(0, separator)
         return "file:///" + encodeURI(
