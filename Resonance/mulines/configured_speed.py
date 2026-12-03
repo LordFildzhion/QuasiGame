@@ -452,6 +452,8 @@ class ConfiguredSpeedProcessor:
         payload = {
             "left_raw": float(raw[-1, 0]) if raw.size else 0.0,
             "right_raw": float(raw[-1, 1]) if raw.size else 0.0,
+            "left_wrist_raw": float(self.last_wrist_samples[-1, 0]) if self.last_wrist_samples.size else 0.0,
+            "right_wrist_raw": float(self.last_wrist_samples[-1, 1]) if self.last_wrist_samples.size else 0.0,
             "left_filtered": float(envelope[-1, 0]) if envelope.size else 0.0,
             "right_filtered": float(envelope[-1, 1]) if envelope.size else 0.0,
             "tkeo_enabled": self.settings.tkeo_enabled,
