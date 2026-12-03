@@ -141,6 +141,20 @@ class LiveSpeedAdapterTests(unittest.TestCase):
         self.assertIs(runtime.pipeline, original_pipeline)
         self.assertFalse(runtime.pipeline.detector._right.channels[0].ready)
 
+
+    def test_integer_settings_accept_qsettings_numeric_serialization(self):
+        runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
+        self.write_settings(
+            right_flexor="1.0",
+            right_extensor="2.0",
+            filter_order="4.0",
+        )
+        runtime.reload(force=True)
+
+        self.assertEqual(runtime.pipeline.layout.right.flexor, 1)
+        self.assertEqual(runtime.pipeline.layout.right.extensor, 2)
+        self.assertEqual(runtime.pipeline.filtering.config.order, 4)
+
     def test_processing_parameter_change_rebuilds_pipeline(self):
         runtime = _LivePipelineTransform(self.config_path, self.settings_path, 500)
         original_pipeline = runtime.pipeline
