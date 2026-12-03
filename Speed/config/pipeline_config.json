@@ -17,6 +17,16 @@
   },
   "notes": {
     "channel_numbering": "1-based input channel numbers; 0 means disabled",
-    "stage": "input routing only; no filtering, common-mode suppression, TKEO, envelope or event detection yet"
+    "stage": "input routing plus standalone Stage 2 filtering implementation; runtime chain and GUI integration are not connected yet"
+  },
+  "stages": {
+    "filtering": {
+      "enabled": true,
+      "low_hz": 20,
+      "high_hz": 200,
+      "notch_hz": 50,
+      "notch_q": 30,
+      "order": 4
+    }
   }
 }
