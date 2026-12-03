@@ -78,7 +78,11 @@ class _TwoChannelEnvelope:
             if zi is None:
                 zi = np.zeros((self.sos.shape[0], 2), dtype=np.float64)
             filtered, self._zi[channel] = sosfilt(self.sos, rectified[:, channel], zi=zi)
-            envelope[:, channel] = filtered
+            # A causal low-pass can produce tiny negative round-off at a
+            # block boundary. An energy envelope is mathematically non-negative.
+            if not np.isfinite(filtered).all():
+                raise ValueError("envelope filter produced a non-finite value")
+            envelope[:, channel] = np.maximum(filtered, 0.0)
         return rectified, envelope
 
 
