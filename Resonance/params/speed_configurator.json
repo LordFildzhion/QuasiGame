@@ -9,7 +9,9 @@
     "left_channel": 0,
     "right_channel": 2,
     "left_sensor_name": "left_p",
-    "right_sensor_name": "right_p"
+    "right_sensor_name": "right_p",
+    "left_wrist_channel": 0,
+    "right_wrist_channel": 0
   },
   "filter": {
     "low_hz": 20,
@@ -19,7 +21,8 @@
     "order": 4,
     "rms_window_ms": 20,
     "attack_ms": 8,
-    "release_ms": 25
+    "release_ms": 25,
+    "tkeo_enabled": false
   },
   "normalization": {
     "threshold_mode": "manual",
@@ -31,7 +34,7 @@
     "port": 8765
   },
   "event_detection": {
-    "calibration_seconds": 5.0,
+    "calibration_seconds": 5,
     "signal_timeout": 0.3
   }
 }
