@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,7 @@ from adaptive_normalizer import (
 )
 from emg_interpreter import FilterConfig
 from final_emg_interpreter import FinalEMGInterpreter
-from noise_quality import MainsCancellerConfig, SignalQualityConfig
+from noise_quality import MainsCancellerConfig, SignalQualityConfig, NoiseSuppressor, SignalQualityMonitor
 from contraction_detector import ContractionDetectorSettings, ContractionEventDetector
 
 
@@ -334,6 +334,12 @@ class ConfiguredSpeedProcessor:
         self.detector: ContractionEventDetector | None = None
         self._bridge_error_reported = False
         self._detector_ready_reported = False
+        self._runtime_path = Path(__file__).resolve().parents[1] / "params" / "speed_runtime_control.json"
+        self._runtime_mtime_ns = -1
+        self._runtime_recalibration = 0
+        self._status_path = self._runtime_path.with_name("speed_runtime_status.json")
+        self._last_status_write = 0.0
+        self.last_wrist_samples = np.empty((0, 2), dtype=np.float64)
 
     def prepare(self, sampling_rate_hz: float, channel_count: int) -> None:
         s = self.settings
@@ -363,25 +369,122 @@ class ConfiguredSpeedProcessor:
             from Bridge.emg_game_bridge import GameBridgePublisher
             self.publisher = GameBridgePublisher(host=s.bridge_host, port=s.bridge_port)
         print(
-            "SPEED config: rate={:g}Hz source={}@{} L={} R={} mode={} Bridge={}".format(
+            "SPEED config: rate={:g}Hz source={}@{} L={} R={} wrists={}/{} mode={} Bridge={}".format(
                 s.sampling_rate_hz, s.source_stream, s.source_service,
-                s.left_channel, s.right_channel, s.threshold_mode,
+                s.left_channel, s.right_channel, s.left_wrist_channel, s.right_wrist_channel, s.threshold_mode,
                 "enabled" if s.bridge_enabled else "disabled"), flush=True)
+
+    def _apply_runtime_control(self, channel_count: int) -> None:
+        try:
+            stat = self._runtime_path.stat()
+        except FileNotFoundError:
+            return
+        if stat.st_mtime_ns == self._runtime_mtime_ns:
+            return
+        try:
+            with self._runtime_path.open("r", encoding="utf-8") as file:
+                control = json.load(file)
+            if not isinstance(control, dict):
+                raise ValueError("runtime control must be a JSON object")
+            s = self.settings
+            filt = control.get("filter", {})
+            channels = control.get("channels", {})
+            if not isinstance(filt, dict) or not isinstance(channels, dict):
+                raise ValueError("runtime filter/channels must be objects")
+            updated = replace(
+                s,
+                low_hz=float(filt.get("low_hz", s.low_hz)),
+                high_hz=float(filt.get("high_hz", s.high_hz)),
+                notch_hz=float(filt.get("notch_hz", s.notch_hz)),
+                notch_q=float(filt.get("notch_q", s.notch_q)),
+                filter_order=int(filt.get("order", s.filter_order)),
+                rms_window_ms=float(filt.get("rms_window_ms", s.rms_window_ms)),
+                attack_ms=float(filt.get("attack_ms", s.attack_ms)),
+                release_ms=float(filt.get("release_ms", s.release_ms)),
+                tkeo_enabled=bool(filt.get("tkeo_enabled", s.tkeo_enabled)),
+                left_wrist_channel=int(channels.get("left_wrist_channel", s.left_wrist_channel)),
+                right_wrist_channel=int(channels.get("right_wrist_channel", s.right_wrist_channel)),
+            )
+            validate_settings(updated)
+            required = max(updated.left_channel, updated.right_channel,
+                           updated.left_wrist_channel, updated.right_wrist_channel)
+            if channel_count < required:
+                raise ValueError(f"runtime mapping requires channel {required}, input has {channel_count}")
+            filter_changed = make_filter(updated) != make_filter(s)
+            mapping_changed = (
+                updated.left_wrist_channel != s.left_wrist_channel
+                or updated.right_wrist_channel != s.right_wrist_channel
+            )
+            self.settings = updated
+            if filter_changed and self.interpreter is not None:
+                replacement = NoiseSuppressor(updated.sampling_rate_hz, make_filter(updated))
+                self.interpreter.noise_suppressor = replacement
+                self.interpreter.adaptive.front_end = replacement
+                self.interpreter.quality_monitor = SignalQualityMonitor(
+                    updated.sampling_rate_hz,
+                    SignalQualityConfig(signal_low_hz=updated.low_hz, signal_high_hz=updated.high_hz),
+                )
+            if mapping_changed:
+                print(
+                    f"SPEED wrist mapping applied: left={updated.left_wrist_channel}, "
+                    f"right={updated.right_wrist_channel}", flush=True
+                )
+            recalibration = int(control.get("recalibrate", self._runtime_recalibration))
+            if recalibration != self._runtime_recalibration:
+                if self.detector is not None:
+                    self.detector.reset()
+                if self.interpreter is not None:
+                    self.interpreter.reset()
+                self._detector_ready_reported = False
+                self._runtime_recalibration = recalibration
+                print("SPEED quiet calibration restarted from GUI", flush=True)
+            self._runtime_mtime_ns = stat.st_mtime_ns
+        except Exception as exc:
+            print(f"SPEED runtime settings rejected: {exc}", flush=True)
+            self._runtime_mtime_ns = stat.st_mtime_ns
+
+    def _write_runtime_status(self, raw: np.ndarray, envelope: np.ndarray) -> None:
+        import time
+        now = time.monotonic()
+        if now - self._last_status_write < 0.2:
+            return
+        self._last_status_write = now
+        payload = {
+            "left_raw": float(raw[-1, 0]) if raw.size else 0.0,
+            "right_raw": float(raw[-1, 1]) if raw.size else 0.0,
+            "left_filtered": float(envelope[-1, 0]) if envelope.size else 0.0,
+            "right_filtered": float(envelope[-1, 1]) if envelope.size else 0.0,
+            "tkeo_enabled": self.settings.tkeo_enabled,
+            "left_wrist_channel": self.settings.left_wrist_channel,
+            "right_wrist_channel": self.settings.right_wrist_channel,
+        }
+        temporary = self._status_path.with_suffix(".tmp")
+        try:
+            temporary.write_text(json.dumps(payload), encoding="utf-8")
+            temporary.replace(self._status_path)
+        except OSError:
+            pass
 
     def process(self, matrix: np.ndarray, timestamps_ns: np.ndarray | None):
         if self.interpreter is None:
             raise RuntimeError("SPEED not prepared")
-        s = self.settings
         raw = np.asarray(matrix, dtype=np.float64)
+        self._apply_runtime_control(raw.shape[1] if raw.ndim == 2 else 0)
+        s = self.settings
         if raw.ndim != 2:
             raise ValueError(f"Expected [samples,channels], got {raw.shape}")
         selected = np.zeros((raw.shape[0], 2), dtype=np.float64)
         for channel, index in enumerate(s.source_indices):
             if index is not None:
                 selected[:, channel] = raw[:, index] * s.unit_scale
+        self.last_wrist_samples = np.zeros((raw.shape[0], 2), dtype=np.float64)
+        for channel, position in enumerate((s.left_wrist_channel, s.right_wrist_channel)):
+            if position:
+                self.last_wrist_samples[:, channel] = raw[:, position - 1] * s.unit_scale
         frame = self.interpreter.process_block(selected, timestamps_ns)
 
         envelope = np.column_stack((frame.left_rms, frame.right_rms))
+        self._write_runtime_status(selected, envelope)
 
 
         envelope[~np.isfinite(selected).all(axis=1)] = np.nan
