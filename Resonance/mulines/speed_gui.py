@@ -82,7 +82,7 @@ class SpeedControlWindow:
         actions = ttk.Frame(outer)
         actions.pack(fill="x", pady=(2, 8))
         ttk.Button(actions, text="Применить в realtime", command=self.apply_settings).pack(side="left")
-        ttk.Button(actions, text="Рекалибровка", command=self.recalibrate).pack(side="left", padx=8)
+        ttk.Button(actions, text="Перекалибровать детектор", command=self.recalibrate).pack(side="left", padx=8)
 
         display = ttk.LabelFrame(outer, text="Монитор сигнала", padding=10)
         display.pack(fill="both", expand=True)
@@ -158,7 +158,7 @@ class SpeedControlWindow:
             self.readout.configure(
                 text=(f"{label}\nЛевый канал:  {left:+.6e}\nПравый канал: {right:+.6e}\n"
                       f"TKEO: {'ON' if status['tkeo_enabled'] else 'OFF'}\n"
-                      f"Запястье L/R: {status['left_wrist_channel']} / {status['right_wrist_channel']}\\n"
+                      f"Запястье L/R: {status['left_wrist_channel']} / {status['right_wrist_channel']}\n"
                       f"Запястье raw: {status.get('left_wrist_raw', 0.0):+.3e} / {status.get('right_wrist_raw', 0.0):+.3e} V")
             )
         except (OSError, ValueError, KeyError):
