@@ -136,7 +136,7 @@ class LiveSpeedAdapterTests(unittest.TestCase):
         self.assertTrue(original_pipeline.detector._right.channels[0].ready)
 
         self.write_settings(recalibrate_counter=1)
-        runtime.reload()
+        runtime.reload(force=True)
 
         self.assertIs(runtime.pipeline, original_pipeline)
         self.assertFalse(runtime.pipeline.detector._right.channels[0].ready)
@@ -146,7 +146,7 @@ class LiveSpeedAdapterTests(unittest.TestCase):
         original_pipeline = runtime.pipeline
 
         self.write_settings(filter_low_hz=25)
-        runtime.reload()
+        runtime.reload(force=True)
 
         self.assertIsNot(runtime.pipeline, original_pipeline)
         self.assertEqual(runtime.pipeline.filtering.config.low_hz, 25.0)
