@@ -21,8 +21,8 @@ if not exist "%SPEED_ROOT%\params\speed_two_hands.json" (
   echo The two-hand SPEED profile is missing.
   exit /b 1
 )
-start "SPEED EMG" "%PROJECT_ROOT%Start_SPEED_Internal.bat"
-start "Resonance Configurator" "%SPEED_ROOT%\configurator.bat"
+start "SPEED EMG" "%PROJECT_ROOT%SPEED.bat"
+start "Resonance Configurator" "%PROJECT_ROOT%Configurator.bat"
 set "PYTHONHOME="
 set "PYTHONPATH=%PROJECT_ROOT%"
 set "PYTHONNOUSERSITE="
