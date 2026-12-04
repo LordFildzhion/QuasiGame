@@ -67,8 +67,33 @@ function Ensure-VcRedist {
 function Is-ProjectPython312([string]$PythonExe) {
     if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) { return $false }
     try {
-        # Reject copied virtual environments that still point to the old computer.
-        & $PythonExe -c 'import pathlib,sys; v=pathlib.Path(sys.argv[1]).resolve(); m=(pathlib.Path(sys.argv[2]).resolve() / "PythonManaged"); b=pathlib.Path(sys.base_prefix).resolve(); sys.exit(0 if sys.version_info[:2] == (3, 12) and pathlib.Path(sys.prefix).resolve() == v and (b == m or m in b.parents) else 1)' $VenvDir $RuntimeDir 2>$null
+        # Verify the exact venv location and that its base interpreter lives under
+        # this checkout's Runtime\PythonManaged directory.
+        $managedDir = Join-Path $RuntimeDir 'PythonManaged'
+        $probe = @'
+import os, sys
+expected_venv = os.path.normcase(os.path.realpath(sys.argv[1]))
+managed_root = os.path.normcase(os.path.realpath(sys.argv[2]))
+prefix = os.path.normcase(os.path.realpath(sys.prefix))
+base_prefix = os.path.normcase(os.path.realpath(sys.base_prefix))
+try:
+    base_is_managed = os.path.commonpath([managed_root, base_prefix]) == managed_root
+except ValueError:
+    base_is_managed = False
+valid = (sys.version_info[:2] == (3, 12)
+         and prefix == expected_venv
+         and base_prefix != prefix
+         and base_is_managed)
+if not valid:
+    print("[Setup] Python environment diagnostic:", file=sys.stderr)
+    print("  version:", sys.version.split()[0], file=sys.stderr)
+    print("  sys.prefix:", sys.prefix, file=sys.stderr)
+    print("  expected venv:", sys.argv[1], file=sys.stderr)
+    print("  sys.base_prefix:", sys.base_prefix, file=sys.stderr)
+    print("  expected managed root:", sys.argv[2], file=sys.stderr)
+sys.exit(0 if valid else 1)
+'@
+        & $PythonExe -c $probe $VenvDir $managedDir
         return ($LASTEXITCODE -eq 0)
     } catch { return $false }
 }
