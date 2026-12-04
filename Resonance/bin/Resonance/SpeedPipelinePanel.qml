@@ -9,6 +9,7 @@ Item {
     implicitWidth: 250
     implicitHeight: 44
     signal previewRequested(int viewerIndex, string streamName)
+    property var readConfigFile: null
     readonly property url settingsFileUrl: {
         const settingsFromBin = "../../Speed/config/pipeline_settings.ini"
         const panelSettingsUrl = Qt.resolvedUrl("../" + settingsFromBin)
@@ -20,6 +21,7 @@ Item {
                 || StandardPaths.findExecutable("quickStimulus.exe").toString()
         return executable ? new URL(settingsFromBin, executable).href : ""
     }
+    Component.onCompleted: settingsWindow.loadSettings()
 
     ToolButton {
         anchors.fill: parent
@@ -41,9 +43,10 @@ Item {
         visible: false
         modality: Qt.NonModal
         flags: Qt.Window
+        property bool settingsLoaded: false
         onVisibleChanged: {
             if (visible)
-                Qt.callLater(loadSettings)
+                settingsWindow.loadSettings()
         }
 
     Settings {
@@ -52,18 +55,23 @@ Item {
         category: "pipeline"
     }
 
+    // The Resonance module exports QML types named String and Boolean.
+    function settingText(key, defaultValue) {
+        return "" + settings.value(key, defaultValue)
+    }
+
     function settingBool(key, defaultValue) {
         const value = settings.value(key, defaultValue)
         if (typeof value === "boolean")
             return value
         if (typeof value === "number")
             return value !== 0
-        const normalized = String(value).trim().toLowerCase()
+        const normalized = ("" + value).trim().toLowerCase()
         if (["1", "true", "yes", "on"].indexOf(normalized) !== -1)
             return true
         if (["0", "false", "no", "off", ""].indexOf(normalized) !== -1)
             return false
-        return Boolean(defaultValue)
+        return defaultValue
     }
 
     function ensureSettingsLocation() {
@@ -75,61 +83,79 @@ Item {
     }
 
     function loadSettings() {
+        settingsLoaded = false
         if (!ensureSettingsLocation())
             return
-        // Refresh QSettings from the exact file used by the Python adapter.
-        settings.sync()
-        console.log("SPEED panel: absolute settings location =", settings.location.toString())
-        const stages = ["raw", "common_mode", "filtered", "tkeo", "rectified", "envelope", "detector", "hand_strength"]
-        const selectedStage = String(settings.value("output_stage", "envelope"))
-        outputStage.currentIndex = Math.max(0, stages.indexOf(selectedStage))
+        try {
+            let defaults = {}
+            if (root.readConfigFile) {
+                const url = new URL("pipeline_config.json", root.settingsFileUrl.toString()).href
+                const file = root.readConfigFile(url)
+                if (!file.ok)
+                    throw new Error(file.error)
+                defaults = JSON.parse(file.serialized.trim())
+            }
+            settings.sync()
+            populateFields(defaults)
+            settingsLoaded = true
+            statusLabel.text = "Прочитано из " + settings.location.toString()
+                    + " | правая рука: " + rightFlexor.text + "/" + rightExtensor.text
+                    + " | выход: " + outputStage.currentValue
+            console.log("SPEED panel:", statusLabel.text)
+        } catch (error) {
+            statusLabel.text = "Не удалось загрузить настройки SPEED: " + error.message
+            console.error("SPEED panel:", statusLabel.text)
+        }
+    }
 
-        rightFlexor.text = String(settings.value("right_flexor", "65"))
-        rightExtensor.text = String(settings.value("right_extensor", "66"))
-        leftFlexor.text = String(settings.value("left_flexor", "0"))
-        leftExtensor.text = String(settings.value("left_extensor", "0"))
-        inputUnits.currentIndex = Math.max(0, ["V", "mV", "uV"].indexOf(
-            String(settings.value("input_units", "V"))))
+    function populateFields(defaults) {
+        const right = defaults.hands?.right ?? {}
+        const left = defaults.hands?.left ?? {}
+        const stages = defaults.stages ?? {}
+        const common = stages.common_mode ?? {}
+        const filter = stages.filtering ?? {}
+        const envelope = stages.envelope ?? {}
+        const detector = stages.contraction_detector ?? {}
 
-        commonModeEnabled.checked = settingBool("common_mode_enabled", false)
-        commonModeAlgorithm.currentIndex = Math.max(0, ["car", "nlms"].indexOf(
-            String(settings.value("common_mode_algorithm", "car"))))
-        commonModeCarStrength.text = String(settings.value("common_mode_car_strength", "0.5"))
-        filteringEnabled.checked = settingBool("filtering_enabled", true)
-        filterLowHz.text = String(settings.value("filter_low_hz", "20"))
-        filterHighHz.text = String(settings.value("filter_high_hz", "200"))
-        notchHz.text = String(settings.value("notch_hz", "50"))
-        notchQ.text = String(settings.value("notch_q", "30"))
-        filterOrder.text = String(settings.value("filter_order", "4"))
+        rightFlexor.text = settingText("right_flexor", right.flexor ?? 0)
+        rightExtensor.text = settingText("right_extensor", right.extensor ?? 0)
+        leftFlexor.text = settingText("left_flexor", left.flexor ?? 0)
+        leftExtensor.text = settingText("left_extensor", left.extensor ?? 0)
+        const units = settingText("input_units", defaults.source?.input_units ?? "V")
+        inputUnits.currentIndex = Math.max(0, inputUnits.find(units))
+        const stage = settingText("output_stage", "envelope").trim()
+        outputStage.currentIndex = Math.max(0, outputStage.indexOfValue(stage))
 
-        tkeoEnabled.checked = settingBool("tkeo_enabled", true)
-        envelopeEnabled.checked = settingBool("envelope_enabled", true)
-        envelopeCutoffHz.text = String(settings.value("envelope_cutoff_hz", "5"))
-        envelopeOrder.text = String(settings.value("envelope_order", "2"))
-        rectification.currentIndex = Math.max(0, ["positive", "absolute"].indexOf(
-            String(settings.value("rectification", "positive"))))
+        commonModeEnabled.checked = settingBool("common_mode_enabled", common.enabled ?? false)
+        const algorithm = settingText("common_mode_algorithm", common.algorithm ?? "car").trim().toLowerCase()
+        commonModeAlgorithm.currentIndex = Math.max(0, commonModeAlgorithm.indexOfValue(algorithm))
+        commonModeCarStrength.text = settingText("common_mode_car_strength", common.car_strength ?? 0.5)
+        filteringEnabled.checked = settingBool("filtering_enabled", filter.enabled ?? true)
+        filterLowHz.text = settingText("filter_low_hz", filter.low_hz ?? 20)
+        filterHighHz.text = settingText("filter_high_hz", filter.high_hz ?? 200)
+        notchHz.text = settingText("notch_hz", filter.notch_hz ?? 50)
+        notchQ.text = settingText("notch_q", filter.notch_q ?? 30)
+        filterOrder.text = settingText("filter_order", filter.order ?? 4)
 
-        detectorEnabled.checked = settingBool("detector_enabled", true)
-        baselineSeconds.text = String(settings.value("baseline_seconds", "1"))
-        onsetSigma.text = String(settings.value("onset_sigma", "4"))
-        offsetSigma.text = String(settings.value("offset_sigma", "2"))
-        minThresholdV2.text = String(settings.value("min_threshold_v2", "1e-12"))
-        minOnMs.text = String(settings.value("min_on_ms", "25"))
-        minOffMs.text = String(settings.value("min_off_ms", "60"))
-        refractoryMs.text = String(settings.value("refractory_ms", "100"))
+        tkeoEnabled.checked = settingBool("tkeo_enabled", stages.tkeo?.enabled ?? true)
+        envelopeEnabled.checked = settingBool("envelope_enabled", envelope.enabled ?? true)
+        envelopeCutoffHz.text = settingText("envelope_cutoff_hz", envelope.cutoff_hz ?? 5)
+        envelopeOrder.text = settingText("envelope_order", envelope.order ?? 2)
+        const mode = settingText("rectification", envelope.rectification ?? "positive")
+        rectification.currentIndex = Math.max(0, rectification.find(mode))
 
-        const loadedRightFlexor = String(settings.value("right_flexor", "<missing>"))
-        const loadedRightExtensor = String(settings.value("right_extensor", "<missing>"))
-        const loadedStage = String(settings.value("output_stage", "<missing>"))
-        statusLabel.text = "Прочитано из " + settings.location.toString()
-                + " | правая рука: " + loadedRightFlexor + "/" + loadedRightExtensor
-                + " | выход: " + loadedStage
-        console.log("SPEED panel: loaded values right =", loadedRightFlexor, loadedRightExtensor,
-                    "output_stage =", loadedStage)
+        detectorEnabled.checked = settingBool("detector_enabled", detector.enabled ?? true)
+        baselineSeconds.text = settingText("baseline_seconds", detector.baseline_seconds ?? 1)
+        onsetSigma.text = settingText("onset_sigma", detector.onset_sigma ?? 4)
+        offsetSigma.text = settingText("offset_sigma", detector.offset_sigma ?? 2)
+        minThresholdV2.text = settingText("min_threshold_v2", detector.min_threshold_v2 ?? 1e-12)
+        minOnMs.text = settingText("min_on_ms", detector.min_on_ms ?? 25)
+        minOffMs.text = settingText("min_off_ms", detector.min_off_ms ?? 60)
+        refractoryMs.text = settingText("refractory_ms", detector.refractory_ms ?? 100)
     }
 
     function saveSettings() {
-        if (!ensureSettingsLocation())
+        if (!ensureSettingsLocation() || !settingsLoaded)
             return false
         const channelFields = [rightFlexor, rightExtensor, leftFlexor, leftExtensor]
         const channelValues = []
@@ -246,7 +272,7 @@ Item {
             else if (item[2] === "number")
                 actual = Number(settings.value(item[0], NaN))
             else
-                actual = String(settings.value(item[0], "__missing__"))
+                actual = settingText(item[0], "__missing__")
             if (actual !== item[1]) {
                 statusLabel.text = "Ошибка проверки записи параметра " + item[0]
                         + " в " + settings.location.toString() + ". Настройки не подтверждены."
@@ -278,8 +304,6 @@ Item {
         statusLabel.text = "Запрошен перезапуск калибровки покоя детектора."
     }
 
-    Component.onCompleted: Qt.callLater(loadSettings)
-
     ScrollView {
         id: scroll
         anchors.fill: parent
@@ -294,7 +318,8 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: "Активный файл настроек: Speed/config/pipeline_settings.ini. Измени параметры и нажми «Сохранить настройки». SPEED подхватит сохранённые значения автоматически на следующем блоке данных."
-                ToolTip.visible: hovered
+                HoverHandler { id: configHintHover }
+                ToolTip.visible: configHintHover.hovered
                 ToolTip.text: "pipeline_config.json содержит базовые значения по умолчанию. Рабочие значения, которые меняет эта панель, хранятся только в pipeline_settings.ini."
             }
 
@@ -582,6 +607,7 @@ Item {
                     }
                     Button {
                         text: "Перекалибровать силу для игры"
+                        enabled: settingsWindow.settingsLoaded
                         onClicked: settingsWindow.recalibrateGame()
                     }
                 }
@@ -634,10 +660,12 @@ Item {
                 Layout.fillWidth: true
                 Button {
                     text: "Сохранить настройки"
+                    enabled: settingsWindow.settingsLoaded
                     onClicked: settingsWindow.saveSettings()
                 }
                 Button {
                     text: "Перекалибровать детектор"
+                    enabled: settingsWindow.settingsLoaded
                     onClicked: settingsWindow.recalibrate()
                 }
             }
