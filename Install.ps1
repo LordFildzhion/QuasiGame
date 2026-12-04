@@ -64,10 +64,11 @@ function Ensure-VcRedist {
     }
     Info 'VC++ installation completed.'
 }
-function Is-Python312([string]$PythonExe) {
+function Is-ProjectPython312([string]$PythonExe) {
     if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) { return $false }
     try {
-        & $PythonExe -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)' 2>$null
+        # Reject copied virtual environments that still point to the old computer.
+        & $PythonExe -c 'import pathlib,sys; v=pathlib.Path(sys.argv[1]).resolve(); m=(pathlib.Path(sys.argv[2]).resolve() / "PythonManaged"); b=pathlib.Path(sys.base_prefix).resolve(); sys.exit(0 if sys.version_info[:2] == (3, 12) and pathlib.Path(sys.prefix).resolve() == v and (b == m or m in b.parents) else 1)' $VenvDir $RuntimeDir 2>$null
         return ($LASTEXITCODE -eq 0)
     } catch { return $false }
 }
@@ -102,7 +103,7 @@ function Ensure-ManagedPython312([string]$BootstrapPython) {
     $env:UV_PYTHON_INSTALL_REGISTRY = '0'
     $env:UV_PYTHON_PREFERENCE = 'only-managed'
 
-    if (Is-Python312 $VenvPython) {
+    if (Is-ProjectPython312 $VenvPython) {
         Info "Using existing project virtual environment: $VenvPython"
         return $VenvPython
     }
@@ -117,7 +118,7 @@ function Ensure-ManagedPython312([string]$BootstrapPython) {
     if ($LASTEXITCODE -ne 0) {
         throw 'uv could not create the Python 3.12 environment. Check internet access and the Runtime\\Downloads folder.'
     }
-    if (-not (Is-Python312 $VenvPython)) {
+    if (-not (Is-ProjectPython312 $VenvPython)) {
         throw "The new virtual environment did not pass the Python 3.12 check: $VenvPython"
     }
     Info "Project Python 3.12 verified: $VenvPython"
@@ -129,20 +130,18 @@ function Check-Packages {
     return ($LASTEXITCODE -eq 0)
 }
 function Ensure-GameDependencies {
-    if (Check-Packages) { Info 'Game and analysis dependencies are already installed.'; return }
+    if ((Is-ProjectPython312 $VenvPython) -and (Check-Packages)) { Info 'Project Python and game dependencies are already installed.'; return }
 
     $bootstrapPython = Get-BootstrapPython
     Ensure-Uv $bootstrapPython
     $python = Ensure-ManagedPython312 $bootstrapPython
 
     $requirements = Join-Path $GameDir 'requirements.txt'
-    $analysisRequirements = Join-Path $ResonanceDir 'mulines\requirements.txt'
     Require-File $requirements
-    Require-File $analysisRequirements
-    $extras = @('pyxdf>=1.17,<2','numpy>=1.26,<3','scipy>=1.11,<2','h5py>=3.10,<4','pylsl>=1.18,<2')
+    $extras = @('pyxdf>=1.17,<2','numpy>=1.26,<3','scipy>=1.11,<2','h5py>=3.10,<4','matplotlib>=3.8,<4','pylsl>=1.18,<2')
     for ($i = 1; $i -le 3; $i++) {
         Info "Installing Python packages: attempt $i/3 (180-second timeout)..."
-        & $python -m pip install --disable-pip-version-check --only-binary=:all: --timeout 180 --retries 10 -r $requirements -r $analysisRequirements @extras
+        & $python -m pip install --disable-pip-version-check --only-binary=:all: --timeout 180 --retries 10 -r $requirements @extras
         if ($LASTEXITCODE -eq 0) { break }
         if ($i -eq 3) { throw 'pip failed after 3 attempts. Check internet, proxy, or run Install.bat again.' }
         Start-Sleep -Seconds 5
@@ -161,15 +160,14 @@ try {
     foreach ($relative in @(
         'Resonance\env.bat', 'Resonance\bin\SPEED.exe',
         'Resonance\params\speed_two_hands.json',
-        'Resonance\params\speed_configurator.json',
-        'Resonance\mulines\configured_speed.py', 'Resonance\mulines\contraction_detector.py',
         'Resonance\python\Lib\site-packages\emg_runtime_bootstrap.py',
+        'Resonance\live_speed_adapter.py',
+        'Speed\live_pipeline.py', 'Speed\config\pipeline_config.json', 'Speed\config\pipeline_settings.ini',
         'Bridge\config.py', 'Bridge\emg_game_bridge.py', 'Bridge\udp_game_bridge.py', 'Integration\run_game.py',
         'Game\API\gameapi.py',
-        'Game\main.py', 'Game\requirements.txt', 'Resonance\mulines\requirements.txt'
+        'Game\main.py', 'Game\requirements.txt'
     )) { Require-File (Join-Path $ProjectRoot $relative) }
     $profile = Get-Content -LiteralPath (Join-Path $ResonanceDir 'params\speed_two_hands.json') -Encoding UTF8 -Raw | ConvertFrom-Json
-    $null = Get-Content -LiteralPath (Join-Path $ResonanceDir 'params\speed_configurator.json') -Encoding UTF8 -Raw | ConvertFrom-Json
     $code = ($profile | Where-Object { $_.name -eq 'code' } | Select-Object -First 1).serialized
     if ($code -notmatch 'emg_runtime_bootstrap\.build') { throw 'Not the expected two-hand SPEED profile.' }
     Ensure-VcRedist

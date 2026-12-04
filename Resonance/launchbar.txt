@@ -3,9 +3,8 @@
 configurator.bat    | Configurator: finds the services on the bus, edits their parameters, shows their signals, records
 recorderService.bat | Recorder: standalone service for recording streams to an HDF5 file
 playbackService.bat | Playback: replay a recorded HDF5 session as live services
-SPEED.bat           | SPEED: script-engine host (Python / R) processing streams online
 signalGenerator.bat | Signal generator: synthetic streams (waveforms, life-like EEG, epochs, messages) from one schedule
-messageSender.bat   | Message sender: type text into a named message stream, to poke a protocol or a trigger path
+messageSender.bat  | Message sender: type text into a named message stream, to poke a protocol or a trigger path
 
 [acquisition]
 NVX.bat             | NVX-16/24/36/52 amplifier (MCS)

@@ -5,6 +5,9 @@ set "SPEED_ROOT=%PROJECT_ROOT%Resonance"
 set "GAME_PY=%PROJECT_ROOT%Runtime\GameVenv\Scripts\python.exe"
 if not exist "%PROJECT_ROOT%Runtime\setup_complete.txt" goto setup
 if not exist "%GAME_PY%" goto setup
+rem Validate the copied virtual environment before trusting its completion stamp.
+"%GAME_PY%" -c "import pygame, numpy, scipy, h5py, matplotlib, pyxdf, pylsl" >nul 2>nul
+if errorlevel 1 goto setup
 goto launch
 :setup
 call "%PROJECT_ROOT%Install.bat"
@@ -18,8 +21,8 @@ if not exist "%SPEED_ROOT%\params\speed_two_hands.json" (
   echo The two-hand SPEED profile is missing.
   exit /b 1
 )
-start "SPEED EMG" "%PROJECT_ROOT%Start_SPEED_Internal.bat"
-start "Resonance Configurator" "%SPEED_ROOT%\configurator.bat"
+start "SPEED EMG" "%PROJECT_ROOT%SPEED.bat"
+start "Resonance Configurator" "%PROJECT_ROOT%Configurator.bat"
 set "PYTHONHOME="
 set "PYTHONPATH=%PROJECT_ROOT%"
 set "PYTHONNOUSERSITE="
