@@ -138,7 +138,7 @@ function Ensure-GameDependencies {
 
     $requirements = Join-Path $GameDir 'requirements.txt'
     Require-File $requirements
-    $extras = @('pyxdf>=1.17,<2','numpy>=1.26,<3','scipy>=1.11,<2','h5py>=3.10,<4','pylsl>=1.18,<2')
+    $extras = @('pyxdf>=1.17,<2','numpy>=1.26,<3','scipy>=1.11,<2','h5py>=3.10,<4','matplotlib>=3.8,<4','pylsl>=1.18,<2')
     for ($i = 1; $i -le 3; $i++) {
         Info "Installing Python packages: attempt $i/3 (180-second timeout)..."
         & $python -m pip install --disable-pip-version-check --only-binary=:all: --timeout 180 --retries 10 -r $requirements @extras
