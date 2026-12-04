@@ -11,7 +11,7 @@ if ($Root -eq '') {
     if (Test-Path -LiteralPath (Join-Path $candidate 'bin\quickStimulus.exe') -PathType Leaf) {
         $Root = $candidate
     } else {
-        $Root = 'R:\dist'
+        throw 'Cannot locate the Resonance distribution root. Pass -Root with the path to the Resonance folder.'
     }
 }
 $rootPath = [IO.Path]::GetFullPath($Root)

@@ -129,7 +129,7 @@ function Check-Packages {
     return ($LASTEXITCODE -eq 0)
 }
 function Ensure-GameDependencies {
-    if (Check-Packages) { Info 'Game and analysis dependencies are already installed.'; return }
+    if ((Is-ProjectPython312 $VenvPython) -and (Check-Packages)) { Info 'Project Python and game dependencies are already installed.'; return }
 
     $bootstrapPython = Get-BootstrapPython
     Ensure-Uv $bootstrapPython

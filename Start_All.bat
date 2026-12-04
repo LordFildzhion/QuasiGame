@@ -5,6 +5,9 @@ set "SPEED_ROOT=%PROJECT_ROOT%Resonance"
 set "GAME_PY=%PROJECT_ROOT%Runtime\GameVenv\Scripts\python.exe"
 if not exist "%PROJECT_ROOT%Runtime\setup_complete.txt" goto setup
 if not exist "%GAME_PY%" goto setup
+rem Validate the copied virtual environment before trusting its completion stamp.
+"%GAME_PY%" -c "import pygame, numpy, scipy, h5py, matplotlib, pyxdf, pylsl" >nul 2>nul
+if errorlevel 1 goto setup
 goto launch
 :setup
 call "%PROJECT_ROOT%Install.bat"
