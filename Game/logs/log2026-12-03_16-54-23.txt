@@ -1,0 +1,2 @@
+2026-12-03 16:54:23 [INFO] Logging started, file: C:\Users\tima0\Desktop\QuasiGame_Resonance\Game\logs\log2026-12-03_16-54-23.txt
+2026-12-03 16:54:25 [INFO] [HOOK] t=1.672s fish hooked (speed=0.0500, slip_threshold=1.000)

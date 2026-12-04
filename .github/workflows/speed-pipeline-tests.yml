@@ -1,0 +1,32 @@
+name: SPEED pipeline tests
+
+on:
+  push:
+    branches:
+      - refactor/speed-separate-from-resonance
+  pull_request:
+    branches:
+      - refactor/speed-separate-from-resonance
+
+jobs:
+  speed-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pipeline dependencies
+        run: python -m pip install -r Speed/requirements.txt
+      - name: Test active processing stages and Resonance adapter
+        run: |
+          python -m unittest discover -s Speed/tests -p "test_filtering_stage.py" -v
+          python -m unittest discover -s Speed/tests -p "test_tkeo_stage.py" -v
+          python -m unittest discover -s Speed/tests -p "test_envelope_stage.py" -v
+          python -m unittest discover -s Speed/tests -p "test_contraction_detector_stage.py" -v
+          python -m unittest discover -s Speed/tests -p "test_pipeline.py" -v
+          python -m unittest discover -s Speed/tests -p "test_live_pipeline.py" -v
+          python -m unittest discover -s Speed/tests -p "test_live_speed_adapter.py" -v
+          python -m unittest discover -s Speed/tests -p "test_game_events.py" -v

@@ -2,3 +2,5 @@ __pycache__/
 *.py[cod]
 Runtime/
 .fuse_hidden*
+Resonance/params/speed_runtime_control.json
+Resonance/params/speed_runtime_status.json

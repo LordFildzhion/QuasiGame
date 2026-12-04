@@ -10,13 +10,5 @@
   {
     "name": "loadCode",
     "serialized": "import resonance\n"
-  },
-  {
-    "name": "stream1",
-    "serialized": "{\"desiredStream\": {\"connections\": [\"discover:///?stream=NVX136_Data\"], \"metaData\": {}, \"name\": \"NVX136_Data\"}, \"reconnect\": true}"
-  },
-  {
-    "name": "inputsCount",
-    "serialized": "1"
   }
 ]

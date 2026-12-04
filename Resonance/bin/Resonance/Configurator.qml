@@ -110,6 +110,46 @@ ApplicationWindow
         return json;
     }
 
+    function isSpeedServiceSelected() {
+        if (!pv.controller || !pv.controller.toJson)
+            return false
+        var json = pv.controller.toJson()
+        if (!json)
+            return false
+        var serviceLabel = (json.name || "") + " " + (locator.serviceNameByUuid(json.uid) || "")
+        return serviceLabel.toLowerCase().indexOf("speed") >= 0
+    }
+
+    function findStreamControlByName(name, parentIndex) {
+        var count = parentIndex === null ? locator.rowCount() : locator.rowCount(parentIndex)
+        for (var i = 0; i < count; ++i) {
+            var index = parentIndex === null ? locator.index(i, 0) : locator.index(i, 0, parentIndex)
+            var control = locator.data(index, ServiceLocator.ControllerRole)
+            if (control && control.toJson) {
+                var json = control.toJson()
+                if (json && json.name === name)
+                    return control
+            }
+            var nested = findStreamControlByName(name, index)
+            if (nested)
+                return nested
+        }
+        return null
+    }
+
+    function setSpeedPreview(viewerIndex, streamName) {
+        var control = findStreamControlByName(streamName, null)
+        if (!control) {
+            console.warn("SPEED preview stream is not available yet:", streamName)
+            return
+        }
+        var desired = { desiredStream: streamFromCtrlObject(control) }
+        if (viewerIndex === 1)
+            viewer.source.serialized = desired
+        else if (viewerIndex === 2)
+            viewer2.source.serialized = desired
+    }
+
     title: "Configurator"
 
     ServiceLocator {
@@ -818,6 +858,18 @@ ApplicationWindow
         }
 
 
+
+        SpeedPipelinePanel {
+            id: speedPipelinePanel
+            readConfigFile: url => ResonanceApp.readFileContents(url, false)
+            SplitView.fillWidth: true
+            SplitView.preferredHeight: 44
+            SplitView.minimumHeight: 44
+            SplitView.maximumHeight: 44
+            onPreviewRequested: function(viewerIndex, streamName) {
+                root.setSpeedPreview(viewerIndex, streamName)
+            }
+        }
 
         ParametersView {
             id: pv

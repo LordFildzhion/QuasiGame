@@ -1,0 +1,60 @@
+{
+  "source": {
+    "service": "Native_LSL",
+    "stream": "NVX136_Data",
+    "sampling_rate_hz": 500,
+    "input_units": "V"
+  },
+  "hands": {
+    "right": {
+      "flexor": 66,
+      "extensor": 67
+    },
+    "left": {
+      "flexor": 0,
+      "extensor": 0
+    }
+  },
+  "notes": {
+    "channel_numbering": "1-based input channel numbers; 0 means disabled",
+    "stage1": "selectable common-average reference (CAR) or experimental per-hand NLMS; disabled by default",
+    "integration": "Resonance owns acquisition, LSL connection, GUI and signal preview; this config controls the independent processing pipeline"
+  },
+  "stages": {
+    "common_mode": {
+      "enabled": false,
+      "algorithm": "car",
+      "car_strength": 0.5,
+      "filter_length_ms": 120,
+      "adaptation_rate": 0.015,
+      "reference_mean_seconds": 0.5
+    },
+    "filtering": {
+      "enabled": true,
+      "low_hz": 20,
+      "high_hz": 200,
+      "notch_hz": 50,
+      "notch_q": 30,
+      "order": 4
+    },
+    "tkeo": {
+      "enabled": true
+    },
+    "envelope": {
+      "enabled": true,
+      "cutoff_hz": 5,
+      "order": 2,
+      "rectification": "positive"
+    },
+    "contraction_detector": {
+      "enabled": true,
+      "baseline_seconds": 1,
+      "onset_sigma": 4,
+      "offset_sigma": 2,
+      "min_threshold_v2": 1e-12,
+      "min_on_ms": 25,
+      "min_off_ms": 60,
+      "refractory_ms": 100
+    }
+  }
+}
