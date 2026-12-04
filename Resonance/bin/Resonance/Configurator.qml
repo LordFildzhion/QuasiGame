@@ -116,8 +116,7 @@ ApplicationWindow
         var json = pv.controller.toJson()
         if (!json)
             return false
-        var serviceLabel = String(json.name || "") + " "
-                         + String(locator.serviceNameByUuid(json.uid) || "")
+        var serviceLabel = (json.name || "") + " " + (locator.serviceNameByUuid(json.uid) || "")
         return serviceLabel.toLowerCase().indexOf("speed") >= 0
     }
 
@@ -862,6 +861,7 @@ ApplicationWindow
 
         SpeedPipelinePanel {
             id: speedPipelinePanel
+            readConfigFile: url => ResonanceApp.readFileContents(url, false)
             SplitView.fillWidth: true
             SplitView.preferredHeight: 44
             SplitView.minimumHeight: 44
