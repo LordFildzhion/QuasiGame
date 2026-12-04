@@ -93,8 +93,16 @@ if not valid:
     print("  expected managed root:", sys.argv[2], file=sys.stderr)
 sys.exit(0 if valid else 1)
 '@
-        & $PythonExe -c $probe $VenvDir $managedDir
-        return ($LASTEXITCODE -eq 0)
+        # Passing multiline source via python -c is fragile in Windows PowerShell.
+        # Run a short-lived UTF-8 script file instead, preserving quotes verbatim.
+        $probePath = Join-Path $RuntimeDir ("python-env-check-" + [guid]::NewGuid().ToString('N') + '.py')
+        try {
+            [System.IO.File]::WriteAllText($probePath, $probe, (New-Object System.Text.UTF8Encoding($false)))
+            & $PythonExe $probePath $VenvDir $managedDir
+            return ($LASTEXITCODE -eq 0)
+        } finally {
+            Remove-Item -LiteralPath $probePath -Force -ErrorAction SilentlyContinue
+        }
     } catch { return $false }
 }
 function Get-BootstrapPython {
